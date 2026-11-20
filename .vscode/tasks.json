@@ -1,0 +1,31 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Run HV Tester",
+      "type": "shell",
+      "command": "C:/Users/jbonja/AppData/Local/Python/pythoncore-3.13-64/python.exe",
+      "args": ["-m", "hv_tester_gui.main"],
+      "options": {
+        "env": {
+          "PYTHONPATH": "${workspaceFolder}/src"
+        }
+      },
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
+      "label": "Run Tests",
+      "type": "shell",
+      "command": "C:/Users/jbonja/AppData/Local/Python/pythoncore-3.13-64/python.exe",
+      "args": ["-m", "pytest"],
+      "options": {
+        "env": {
+          "PYTHONPATH": "${workspaceFolder}/src"
+        }
+      },
+      "group": "test",
+      "problemMatcher": []
+    }
+  ]
+}

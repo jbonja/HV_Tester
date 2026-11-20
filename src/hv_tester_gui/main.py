@@ -1,0 +1,5 @@
+from hv_tester_gui.app import run
+
+
+if __name__ == "__main__":
+    raise SystemExit(run())

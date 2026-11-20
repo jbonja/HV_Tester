@@ -1,0 +1,112 @@
+;===========================================================================
+;
+; Module Name:  MCCFWLD.INF
+;
+; Copyright (c) 2008 Measurement Computing Corp.
+;               All rights Reserved
+;
+;    INF file for installing MCC USB Devices
+;
+;
+;===========================================================================
+
+[Version]
+Signature="$WINDOWS NT$"
+Class="DAS Component"
+ClassGuid={641FA421-1C1B-11d2-9B83-0000C0D4C3BF}
+Provider=%MCC%
+DriverVer=05/19/2023,1.0.6.0
+CatalogFile=mccfwld.cat
+
+
+; ================= Class section =====================
+
+[ClassInstall32]
+Addreg=AddClassToRegistry     
+
+[AddClassToRegistry]
+HKR,,,0,%ClassName%
+
+
+; ================= Device section =====================
+
+[Manufacturer]
+%MfgName%=Microsoft,NTAMD64
+
+; For Win2K
+[Microsoft]
+%USBCARRIER.DeviceDesc%=mccfwld.Dev, USB\VID_09DB&PID_00DC
+
+; For XP and later
+[Microsoft.NTAMD64]
+%USBCARRIER.DeviceDesc%=mccfwld.Dev, USB\VID_09DB&PID_00DC
+
+
+[mccfwld.Dev.NT]
+CopyFiles=mccfwld.Files.Ext
+
+
+[mccfwld.Dev.NT.Services]
+Addservice = mccfwld, %SPSVCINST_ASSOCSERVICE%, mccfwld.AddService
+
+[mccfwld.AddService]
+DisplayName    = %mccfwld.SvcDesc%
+ServiceType    = 1                  ; SERVICE_KERNEL_DRIVER
+StartType      = 3                  ; SERVICE_DEMAND_START
+ErrorControl   = 1                  ; SERVICE_ERROR_NORMAL
+ServiceBinary  = %10%\System32\Drivers\mccfwld.sys
+;AddReg         = mccfwld.AddReg
+LoadOrderGroup = Base
+
+[mccfwld.AddReg]
+HKR, Parameters\Wdf, VerboseOn,       0x00010001, 0
+HKR, Parameters\Wdf, VerifierOn,      0x00010001, 0
+HKR, Parameters\Wdf, DbgBreakOnError, 0x00010001, 0
+
+[mccfwld.Files.Ext]
+mccfwld.sys
+
+[SourceDisksNames]
+1=%Disk_Description%,,,
+
+[SourceDisksFiles]
+mccfwld.sys = 1
+WdfCoInstaller01007.dll = 1
+
+[DestinationDirs]
+DefaultDestDir = 12
+CoInstaller_CopyFiles = 11
+
+;-------------- WDF Coinstaller installation
+
+;[DestinationDirs]
+;CoInstaller_CopyFiles = 11
+
+[mccfwld.Dev.NT.CoInstallers]
+AddReg=CoInstaller_AddReg
+CopyFiles=CoInstaller_CopyFiles
+
+[CoInstaller_CopyFiles]
+WdfCoInstaller01007.dll
+
+;[SourceDisksFiles]
+;WdfCoInstaller$KMDFCOINSTALLERVERSION$.dll=1
+
+[CoInstaller_AddReg]
+HKR,,CoInstallers32,0x00010000, "WdfCoInstaller01007.dll,WdfCoInstaller"
+
+[mccfwld.Dev.NT.Wdf]
+KmdfService = mccfwld, mccfwld_wdfsect
+[mccfwld_wdfsect]
+KmdfLibraryVersion = 1.7
+
+;---------------------------------------------------------------;
+
+[Strings]
+MCC = "Measurement Computing"
+MfgName = "Measurement Computing Corp."
+Disk_Description = "MCC DAQ CD"
+mccfwld.SvcDesc = "MCC Firmware Loader"
+ClassName = "DAS Component"
+SPSVCINST_ASSOCSERVICE = 0x00000002
+USBCARRIER.DeviceDesc = "USB Carrier"

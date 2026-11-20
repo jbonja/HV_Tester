@@ -1,0 +1,151 @@
+;===========================================================================
+;
+; Module Name:  MCCUSBFN.INF
+;
+; Copyright (c) 2014 Measurement Computing Corp.
+;               All rights Reserved
+;
+;    INF file for installing MCC USB Devices
+;
+;
+;===========================================================================
+
+[Version]
+Signature="$WINDOWS NT$"
+Class="DAS Component"
+ClassGuid={641FA421-1C1B-11d2-9B83-0000C0D4C3BF}
+Provider=%MCC%
+DriverVer=07/03/2025,1.0.8.0
+CatalogFile=mccusbfn.cat
+
+
+; ================= Class section =====================
+
+[ClassInstall32]
+Addreg=AddClassToRegistry     
+
+[AddClassToRegistry]
+HKR,,,0,%ClassName%
+
+
+; ================= Device section =====================
+
+[Manufacturer]
+%MfgName%=Microsoft,NTAMD64
+
+; For Win2K
+[Microsoft]
+%USBCARRIER.DeviceDesc%=mccusbfn.Dev, USB\VID_09DB&PID_00DD
+%USB2404-10.DeviceDesc%=mccusbfn.Dev, USB\VID_09DB&PID_00DE
+%USB2404-60.DeviceDesc%=mccusbfn.Dev, USB\VID_09DB&PID_00DF
+%USB3101FS.DeviceDesc%=mccusbfn.Dev, USB\VID_09DB&PID_00E0
+%USB2404-UI.DeviceDesc%=mccusbfn.Dev, USB\VID_09DB&PID_00E1
+%USB1208MS-10.DeviceDesc%=mccusbfn.Dev, USB\VID_09DB&PID_00EB
+%USB2404-BR.DeviceDesc%=mccusbfn.Dev, USB\VID_09DB&PID_00ED
+%USB231.DeviceDesc%=mccusb23x.Dev, USB\VID_09DB&PID_0129
+%USB234.DeviceDesc%=mccusb23x.Dev, USB\VID_09DB&PID_012A
+%USB23X-BOOT.DeviceDesc%=mccusb23x.Dev, USB\VID_09DB&PID_76F9
+
+; For XP and later
+[Microsoft.NTAMD64]
+%USBCARRIER.DeviceDesc%=mccusbfn.Dev, USB\VID_09DB&PID_00DD
+%USB2404-10.DeviceDesc%=mccusbfn.Dev, USB\VID_09DB&PID_00DE
+%USB2404-60.DeviceDesc%=mccusbfn.Dev, USB\VID_09DB&PID_00DF
+%USB3101FS.DeviceDesc%=mccusbfn.Dev, USB\VID_09DB&PID_00E0
+%USB2404-UI.DeviceDesc%=mccusbfn.Dev, USB\VID_09DB&PID_00E1
+%USB1208MS-10.DeviceDesc%=mccusbfn.Dev, USB\VID_09DB&PID_00EB
+%USB2404-BR.DeviceDesc%=mccusbfn.Dev, USB\VID_09DB&PID_00ED
+%USB231.DeviceDesc%=mccusb23x.Dev, USB\VID_09DB&PID_0129
+%USB234.DeviceDesc%=mccusb23x.Dev, USB\VID_09DB&PID_012A
+%USB23X-BOOT.DeviceDesc%=mccusb23x.Dev, USB\VID_09DB&PID_76F9
+
+[mccusbfn.Dev.NT]
+CopyFiles=mccusbfn.Files.Ext
+
+[mccusbfn.Files.Ext]
+mccusbfn.sys
+
+[mccusbfn.Dev.NT.Services]
+Addservice = mccusbfn, %SPSVCINST_ASSOCSERVICE%, mccusbfn.AddService
+
+[mccusb23x.Dev.NT]
+CopyFiles=mccusb23x.Files.Ext
+
+[mccusb23x.Files.Ext]
+mccusbfn.sys
+USB_231.cfg
+USB_234.cfg
+
+[mccusb23x.Dev.NT.Services]
+Addservice = mccusbfn, %SPSVCINST_ASSOCSERVICE%, mccusbfn.AddService
+
+[mccusbfn.AddService]
+DisplayName    = %mccusbfn.SvcDesc%
+ServiceType    = 1                  ; SERVICE_KERNEL_DRIVER
+StartType      = 3                  ; SERVICE_DEMAND_START
+ErrorControl   = 1                  ; SERVICE_ERROR_NORMAL
+ServiceBinary  = %10%\System32\Drivers\mccusbfn.sys
+;AddReg         = mccusbfn.AddReg
+LoadOrderGroup = Base
+
+[mccusbfn.AddReg]
+HKR, Parameters\Wdf, VerboseOn,       0x00010001, 0
+HKR, Parameters\Wdf, VerifierOn,      0x00010001, 0
+HKR, Parameters\Wdf, DbgBreakOnError, 0x00010001, 0
+
+
+[SourceDisksNames]
+1=%Disk_Description%,,,
+
+[SourceDisksFiles]
+mccusbfn.sys = 1
+USB_231.cfg = 1
+USB_234.cfg = 1
+WdfCoInstaller01007.dll = 1
+
+[DestinationDirs]
+DefaultDestDir = 12
+CoInstaller_CopyFiles = 11
+
+;-------------- WDF Coinstaller installation
+
+;[DestinationDirs]
+;CoInstaller_CopyFiles = 11
+
+[mccusbfn.Dev.NT.CoInstallers]
+AddReg=CoInstaller_AddReg
+CopyFiles=CoInstaller_CopyFiles
+
+[CoInstaller_CopyFiles]
+WdfCoInstaller01007.dll
+
+;[SourceDisksFiles]
+;WdfCoInstaller$KMDFCOINSTALLERVERSION$.dll=1
+
+[CoInstaller_AddReg]
+HKR,,CoInstallers32,0x00010000, "WdfCoInstaller01007.dll,WdfCoInstaller"
+
+[mccusbfn.Dev.NT.Wdf]
+KmdfService = mccusbfn, mccusbfn_wdfsect
+[mccusbfn_wdfsect]
+KmdfLibraryVersion = 1.7
+
+;---------------------------------------------------------------;
+
+[Strings]
+MCC = "Measurement Computing"
+MfgName = "Measurement Computing Corp."
+Disk_Description = "MCC DAQ CD"
+mccusbfn.SvcDesc = "MCC USB FN Driver"
+ClassName = "DAS Component"
+SPSVCINST_ASSOCSERVICE = 0x00000002
+USBCARRIER.DeviceDesc = "USB Carrier"
+USB2404-10.DeviceDesc = "USB-2404-10"
+USB2404-60.DeviceDesc = "USB-2404-60"
+USB3101FS.DeviceDesc = "USB-3101FS"
+USB2404-UI.DeviceDesc = "USB-2404-UI"
+USB1208MS-10.DeviceDesc = "USB-1208MS-10"
+USB2404-BR.DeviceDesc = "USB-2404-BR"
+USB231.DeviceDesc = "USB-231"
+USB234.DeviceDesc = "USB-234"
+USB23X-BOOT.DeviceDesc = "USB-23x-BOOT"

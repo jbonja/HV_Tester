@@ -1,0 +1,337 @@
+;===========================================================================
+;
+; Module Name:  MCUSB.INF
+;
+; Copyright (c) 2017 Measurement Computing Corp.
+;               All rights Reserved
+;
+;    INF file for installing MC USB Devices
+;
+;
+;===========================================================================
+
+[Version]
+Signature="$WINDOWS NT$"
+Class="DAS Component"
+ClassGuid={641FA421-1C1B-11d2-9B83-0000C0D4C3BF}
+Provider=%MCC%
+DriverVer=05/19/2023,1.16.0.0
+CatalogFile=mcusb.cat
+
+
+; ================= Class section =====================
+
+[ClassInstall32]
+Addreg=AddClassToRegistry     
+
+[AddClassToRegistry]
+HKR,,,0,%ClassName%
+
+
+; ================= Device section =====================
+
+[Manufacturer]
+%MfgName%=Microsoft,NTx86
+
+; For XP and later
+[Microsoft.NTx86]
+%USB7202.DeviceDesc%=mcusb.Dev, USB\VID_09DB&PID_00F2
+%USB7204.DeviceDesc%=mcusb.Dev, USB\VID_09DB&PID_00F0
+%USB1208HS.DeviceDesc%=mcusb1208HS.Dev, USB\VID_09DB&PID_00C4
+%USB1208HS2AO.DeviceDesc%=mcusb1208HS.Dev, USB\VID_09DB&PID_00C5
+%USB1208HS4AO.DeviceDesc%=mcusb1208HS.Dev, USB\VID_09DB&PID_00C6
+%USB1608HS.DeviceDesc%=mcusb.Dev, USB\VID_09DB&PID_00BD
+%USB1608HS2AO.DeviceDesc%=mcusb.Dev, USB\VID_09DB&PID_0099
+%USB1616FSB.DeviceDesc%=mcusb.Dev, USB\VID_09DB&PID_00D4
+%USB2416.DeviceDesc%=mcusb.Dev, USB\VID_09DB&PID_00D0
+%USB24164AO.DeviceDesc%=mcusb.Dev, USB\VID_09DB&PID_00D1
+%WLSIFC.DeviceDesc%=mcusb.Dev, USB\VID_09DB&PID_00B5
+%WLSTC.DeviceDesc%=mcusb.Dev, USB\VID_09DB&PID_00B6
+%WLSTEMP.DeviceDesc%=mcusb.Dev, USB\VID_09DB&PID_00B7
+%USB1616LGR.DeviceDesc%=mcusb.Dev, USB\VID_09DB&PID_00EE
+%USB1616LGR.DeviceDesc%=mcusb.Dev, USB\VID_09DB&PID_00EF&MI_00
+%LGR5325.DeviceDesc%=mcusb.Dev, USB\VID_09DB&PID_00FA&MI_00
+%LGR5327.DeviceDesc%=mcusb.Dev, USB\VID_09DB&PID_00FB&MI_00
+%LGR5329.DeviceDesc%=mcusb.Dev, USB\VID_09DB&PID_00FC&MI_00
+%USB2408.DeviceDesc%=mcusb.Dev, USB\VID_09DB&PID_00FD
+%USB24082AO.DeviceDesc%=mcusb.Dev, USB\VID_09DB&PID_00FE
+%USB2001TC.DeviceDesc%=mcusb.Dev, USB\VID_09DB&PID_00F9
+%USB1608G.DeviceDesc%=mcusb1608G.Dev, USB\VID_09DB&PID_0110
+%USB1608GX.DeviceDesc%=mcusb1608G.Dev, USB\VID_09DB&PID_0111
+%USB1608GX2AO.DeviceDesc%=mcusb1608G.Dev, USB\VID_09DB&PID_0112
+%USB201.DeviceDesc%=mcusb.Dev, USB\VID_09DB&PID_0113
+%USB204.DeviceDesc%=mcusb.Dev, USB\VID_09DB&PID_0114
+%USB7110.DeviceDesc%=mcusb.Dev, USB\VID_09DB&PID_0116
+%USB7112.DeviceDesc%=mcusb.Dev, USB\VID_09DB&PID_0117
+%USB1608FSPLUS.DeviceDesc%=mcusb.Dev, USB\VID_09DB&PID_00EA
+%USB1208FSPLUS.DeviceDesc%=mcusb.Dev, USB\VID_09DB&PID_00E8
+%USB1408FSPLUS.DeviceDesc%=mcusb.Dev, USB\VID_09DB&PID_00E9
+%USB2633.DeviceDesc%=mcusb26xx.Dev, USB\VID_09DB&PID_0118
+%USB2637.DeviceDesc%=mcusb26xx.Dev, USB\VID_09DB&PID_0119
+%USB2623.DeviceDesc%=mcusb26xx.Dev, USB\VID_09DB&PID_0120
+%USB2627.DeviceDesc%=mcusb26xx.Dev, USB\VID_09DB&PID_0121
+%USB2637_MR.DeviceDesc%=mcusb26xx.Dev, USB\VID_09DB&PID_0122
+%USB2020.DeviceDesc%=mcusb2020.Dev, USB\VID_09DB&PID_011C
+%USB2020_001.DeviceDesc%=mcusb2020.Dev, USB\VID_09DB&PID_011D
+%USBBTH1208LS.DeviceDesc%=mcusb.Dev, USB\VID_09DB&PID_011A
+%USB101.DeviceDesc%=mcusb.Dev, USB\VID_09DB&PID_0128
+%USB202.DeviceDesc%=mcusb.Dev, USB\VID_09DB&PID_012B
+%USB205.DeviceDesc%=mcusb.Dev, USB\VID_09DB&PID_012C
+%USBCTR4.DeviceDesc%=mcusbctr.Dev, USB\VID_09DB&PID_012E
+%USBCTR8.DeviceDesc%=mcusbctr.Dev, USB\VID_09DB&PID_0127
+%USB1208FSPLUSP002.DeviceDesc%=mcusb.Dev, USB\VID_09DB&PID_0130
+%USB1608G.DeviceDesc%=mcusb1608G.Dev, USB\VID_09DB&PID_0134
+%USB1608GX.DeviceDesc%=mcusb1608G.Dev, USB\VID_09DB&PID_0135
+%USB1608GX2AO.DeviceDesc%=mcusb1608G.Dev, USB\VID_09DB&PID_0136
+%USBDIO32HS.DeviceDesc%=mcusbdio32hs.Dev, USB\VID_09DB&PID_0133
+%USBTC32.DeviceDesc%=mcusb.Dev, USB\VID_09DB&PID_0131
+%USB1808.DeviceDesc%=mcusb1808.Dev, USB\VID_09DB&PID_013d
+%USB1808X.DeviceDesc%=mcusb1808.Dev, USB\VID_09DB&PID_013e
+%USB1616FSPLUS.DeviceDesc%=mcusb.Dev, USB\VID_09DB&PID_0141
+
+[mcusb.Dev.NT]
+CopyFiles=mcusb.Files.Ext
+
+[mcusb.Files.Ext]
+mcusb.sys
+
+[mcusb.Dev.NT.Services]
+Addservice = mcusb, %SPSVCINST_ASSOCSERVICE%, mcusb.AddService
+
+[mcusb1208HS.Dev.NT]
+CopyFiles=mcusb1208HS.Files.Ext
+
+[mcusb1208HS.Files.Ext]
+mcusb.sys
+USB_1208HS.rbf
+
+[mcusb1208HS.Dev.NT.Services]
+Addservice = mcusb, %SPSVCINST_ASSOCSERVICE%, mcusb.AddService
+
+[mcusb1608G.Dev.NT]
+CopyFiles=mcusb1608G.Files.Ext
+
+[mcusb1608G.Files.Ext]
+mcusb.sys
+USB_1608G.rbf
+USB_1608G_2.rbf
+
+[mcusb1608G.Dev.NT.Services]
+Addservice = mcusb, %SPSVCINST_ASSOCSERVICE%, mcusb.AddService
+
+[mcusb26xx.Dev.NT]
+CopyFiles=mcusb26xx.Files.Ext
+
+[mcusb26xx.Files.Ext]
+mcusb.sys
+USB_26xx.rbf
+
+[mcusb26xx.Dev.NT.Services]
+Addservice = mcusb, %SPSVCINST_ASSOCSERVICE%, mcusb.AddService
+
+[mcusb2020.Dev.NT]
+CopyFiles=mcusb2020.Files.Ext
+
+[mcusb2020.Files.Ext]
+mcusb.sys
+USB_2020.bin
+
+[mcusb2020.Dev.NT.Services]
+Addservice = mcusb, %SPSVCINST_ASSOCSERVICE%, mcusb.AddService
+
+[mcusbctr.Dev.NT]
+CopyFiles=mcusbctr.Files.Ext
+
+[mcusbctr.Files.Ext]
+mcusb.sys
+USB_CTR.bin
+
+[mcusbctr.Dev.NT.Services]
+Addservice = mcusb, %SPSVCINST_ASSOCSERVICE%, mcusb.AddService
+
+[mcusbdio32hs.Dev.NT]
+CopyFiles=mcusbdio32hs.Files.Ext
+
+[mcusbdio32hs.Files.Ext]
+mcusb.sys
+USB_DIO32HS.bin
+
+[mcusbdio32hs.Dev.NT.Services]
+Addservice = mcusb, %SPSVCINST_ASSOCSERVICE%, mcusb.AddService
+
+[mcusb1808.Dev.NT]
+CopyFiles=mcusb1808.Files.Ext
+
+[mcusb1808.Files.Ext]
+mcusb.sys
+USB_1808.bin
+
+[mcusb1808.Dev.NT.Services]
+Addservice = mcusb, %SPSVCINST_ASSOCSERVICE%, mcusb.AddService
+
+
+[mcusb.AddService]
+DisplayName    = %mcusb.SvcDesc%
+ServiceType    = 1                  ; SERVICE_KERNEL_DRIVER
+StartType      = 3                  ; SERVICE_DEMAND_START
+ErrorControl   = 1                  ; SERVICE_ERROR_NORMAL
+ServiceBinary  = %10%\System32\Drivers\mcusb.sys
+;AddReg         = mcusb.AddReg
+LoadOrderGroup = Base
+
+[mcusb.AddReg]
+HKR, Parameters\Wdf, VerboseOn,       0x00010001, 0
+HKR, Parameters\Wdf, VerifierOn,      0x00010001, 0
+HKR, Parameters\Wdf, DbgBreakOnError, 0x00010001, 0
+
+
+[SourceDisksNames]
+1=%Disk_Description%,,,
+
+[SourceDisksFiles]
+mcusb.sys = 1
+USB_1208HS.rbf = 1
+USB_1608G.rbf = 1
+USB_1608G_2.rbf = 1
+USB_26xx.rbf = 1
+USB_2020.bin = 1
+USB_CTR.bin = 1
+USB_DIO32HS.bin = 1
+USB_1808.bin = 1
+WdfCoInstaller01007.dll = 1
+
+[DestinationDirs]
+DefaultDestDir = 12
+CoInstaller_CopyFiles = 11
+
+;-------------- WDF Coinstaller installation
+
+;[DestinationDirs]
+;CoInstaller_CopyFiles = 11
+
+[mcusb.Dev.NT.CoInstallers]
+AddReg=CoInstaller_AddReg
+CopyFiles=CoInstaller_CopyFiles
+
+[mcusb1208HS.Dev.NT.CoInstallers]
+AddReg=CoInstaller_AddReg
+CopyFiles=CoInstaller_CopyFiles
+
+[mcusb1608G.Dev.NT.CoInstallers]
+AddReg=CoInstaller_AddReg
+CopyFiles=CoInstaller_CopyFiles
+
+[mcusb26xx.Dev.NT.CoInstallers]
+AddReg=CoInstaller_AddReg
+CopyFiles=CoInstaller_CopyFiles
+
+[mcusb2020.Dev.NT.CoInstallers]
+AddReg=CoInstaller_AddReg
+CopyFiles=CoInstaller_CopyFiles
+
+[mcusbctr.Dev.NT.CoInstallers]
+AddReg=CoInstaller_AddReg
+CopyFiles=CoInstaller_CopyFiles
+
+[mcusbdio32hs.Dev.NT.CoInstallers]
+AddReg=CoInstaller_AddReg
+CopyFiles=CoInstaller_CopyFiles
+
+[mcusb1808.Dev.NT.CoInstallers]
+AddReg=CoInstaller_AddReg
+CopyFiles=CoInstaller_CopyFiles
+
+[CoInstaller_CopyFiles]
+WdfCoInstaller01007.dll
+
+;[SourceDisksFiles]
+;WdfCoInstaller$KMDFCOINSTALLERVERSION$.dll=1
+
+[CoInstaller_AddReg]
+HKR,,CoInstallers32,0x00010000, "WdfCoInstaller01007.dll,WdfCoInstaller"
+
+[mcusb.Dev.NT.Wdf]
+KmdfService = mcusb, mcusb_wdfsect
+
+[mcusb1208HS.Dev.NT.Wdf]
+KmdfService = mcusb, mcusb_wdfsect
+
+[mcusb1608G.Dev.NT.Wdf]
+KmdfService = mcusb, mcusb_wdfsect
+
+[mcusb26xx.Dev.NT.Wdf]
+KmdfService = mcusb, mcusb_wdfsect
+
+[mcusb2020.Dev.NT.Wdf]
+KmdfService = mcusb, mcusb_wdfsect
+
+[mcusbctr.Dev.NT.Wdf]
+KmdfService = mcusb, mcusb_wdfsect
+
+[mcusbdio32hs.Dev.NT.Wdf]
+KmdfService = mcusb, mcusb_wdfsect
+
+[mcusb1808.Dev.NT.Wdf]
+KmdfService = mcusb, mcusb_wdfsect
+
+[mcusb_wdfsect]
+KmdfLibraryVersion = 1.7
+
+;---------------------------------------------------------------;
+
+[Strings]
+MCC = "Measurement Computing"
+MfgName = "Measurement Computing Corp."
+Disk_Description = "MCC DAQ CD"
+mcusb.SvcDesc = "MC USB Driver"
+ClassName = "DAS Component"
+SPSVCINST_ASSOCSERVICE = 0x00000002
+USB7202.DeviceDesc = "USB-7202"
+USB7204.DeviceDesc = "USB-7204"
+USB1208HS.DeviceDesc = "USB-1208HS"
+USB1208HS2AO.DeviceDesc = "USB-1208HS-2AO"
+USB1208HS4AO.DeviceDesc = "USB-1208HS-4AO"
+USB1608HS.DeviceDesc = "USB-1608HS"
+USB1608HS2AO.DeviceDesc = "USB-1608HS-2AO"
+USB1616FSB.DeviceDesc = "USB-1616FS-B"
+USB2416.DeviceDesc = "USB-2416"
+USB24164AO.DeviceDesc = "USB-2416-4AO"
+WLSIFC.DeviceDesc="WLS-IFC"
+WLSTC.DeviceDesc="WLS-TC"
+WLSTEMP.DeviceDesc="WLS-TEMP"
+USB1616LGR.DeviceDesc="USB-1616-LGR"
+LGR5325.DeviceDesc="LGR-5325"
+LGR5327.DeviceDesc="LGR-5327"
+LGR5329.DeviceDesc="LGR-5329"
+USB2408.DeviceDesc="USB-2408"
+USB24082AO.DeviceDesc="USB-2408-2AO"
+USB2001TC.DeviceDesc="USB-2001-TC"
+USB1608G.DeviceDesc="USB-1608G"
+USB1608GX.DeviceDesc="USB-1608GX"
+USB1608GX2AO.DeviceDesc="USB-1608GX-2AO"
+USB201.DeviceDesc="USB-201"
+USB204.DeviceDesc="USB-204"
+USB7110.DeviceDesc="USB-7110"
+USB7112.DeviceDesc="USB-7112"
+USB1608FSPLUS.DeviceDesc="USB-1608FS-Plus"
+USB1208FSPLUS.DeviceDesc="USB-1208FS-Plus"
+USB1408FSPLUS.DeviceDesc="USB-1408FS-Plus"
+USB2633.DeviceDesc="USB-2633"
+USB2637.DeviceDesc="USB-2637"
+USB2623.DeviceDesc="USB-2623"
+USB2627.DeviceDesc="USB-2627"
+USB2637_MR.DeviceDesc="USB-2637-MR"
+USB2020.DeviceDesc="USB-2020"
+USB2020_001.DeviceDesc="USB-2020-001"
+USBBTH1208LS.DeviceDesc = "BTH-1208LS"
+USB101.DeviceDesc="USB-101"
+USB202.DeviceDesc="USB-202"
+USB205.DeviceDesc="USB-205"
+USBCTR4.DeviceDesc="USB-CTR04"
+USBCTR8.DeviceDesc="USB-CTR08"
+USB1208FSPLUSP002.DeviceDesc="USB-1208FS-P002"
+USBDIO32HS.DeviceDesc="USB-DIO32HS"
+USBTC32.DeviceDesc="TC-32"
+USB1808.DeviceDesc="USB-1808"
+USB1808X.DeviceDesc="USB-1808X"
+USB1616FSPLUS.DeviceDesc="USB-1616FS-Plus"

@@ -1,0 +1,164 @@
+; Installation inf for the Measurement Computing Corp. PCI-2500 and USB-2500 series devices
+;
+; (c) Copyright 2009 Measurement Computing Corp.
+;
+
+[Version]
+Signature="$Windows NT$"
+Class="DAS Component"
+ClassGUID={641FA421-1C1B-11d2-9B83-0000C0D4C3BF}
+Provider=%String0%
+DriverVer=08/02/2011,5.0.2.2
+CatalogFile=daq2500.cat
+
+[SourceDisksNames]
+1=%Disk_Description%,,,""
+
+[SourceDisksFiles]
+pcidaqlib.sys = 1,,
+usblddaqlib.sys = 1,,
+usbdaqlib.sys = 1,,
+;daqlib.dll     = 1,,
+
+[Manufacturer]
+%String1% = SECTION_0, NTamd64
+
+[SECTION_0.NTamd64]
+%PCI2511.DevName%= PCIDAQLIB, PCI\VEN_1307&DEV_00A5
+%PCI2513.DevName%= PCIDAQLIB, PCI\VEN_1307&DEV_00A6
+%PCI2515.DevName%= PCIDAQLIB, PCI\VEN_1307&DEV_00A7
+%PCI2517.DevName%= PCIDAQLIB, PCI\VEN_1307&DEV_00A8
+%USB\VID_09DB&PID_0470.DeviceDesc%=USBLDDAQLIB, USB\VID_09DB&PID_0470
+%USB\VID_09DB&PID_00B1.DeviceDesc%=USBDAQLIB, USB\VID_09DB&PID_00B1
+%USB\VID_09DB&PID_00B2.DeviceDesc%=USBDAQLIB, USB\VID_09DB&PID_00B2
+%USB\VID_09DB&PID_00B3.DeviceDesc%=USBDAQLIB, USB\VID_09DB&PID_00B3
+%USB\VID_09DB&PID_00B4.DeviceDesc%=USBDAQLIB, USB\VID_09DB&PID_00B4
+%USB\VID_09DB&PID_00CA.DeviceDesc%=USBDAQLIB, USB\VID_09DB&PID_00CA
+%USB\VID_09DB&PID_00CB.DeviceDesc%=USBDAQLIB, USB\VID_09DB&PID_00CB
+%USB\VID_09DB&PID_00CC.DeviceDesc%=USBDAQLIB, USB\VID_09DB&PID_00CC
+%USB\VID_09DB&PID_00CD.DeviceDesc%=USBDAQLIB, USB\VID_09DB&PID_00CD
+%USB\VID_09DB&PID_00D5.DeviceDesc%=USBDAQLIB, USB\VID_09DB&PID_00D5
+%USB\VID_09DB&PID_00D6.DeviceDesc%=USBDAQLIB, USB\VID_09DB&PID_00D6
+%USB\VID_09DB&PID_00D7.DeviceDesc%=USBDAQLIB, USB\VID_09DB&PID_00D7
+%USB\VID_09DB&PID_00D8.DeviceDesc%=USBDAQLIB, USB\VID_09DB&PID_00D8
+%USB\VID_09DB&PID_00D9.DeviceDesc%=USBDAQLIB, USB\VID_09DB&PID_00D9
+
+[DestinationDirs]
+DefaultDestDir   = 12
+PCIDAQLIB.NTamd64.Sys_CopyFiles   = 12	; drivers
+;PCIDAQLIB.NTamd64.Dll_CopyFiles   = 11	; system32
+
+;-------------- ClassInstaller Installation
+[ClassInstall32.NTamd64] 
+AddReg=DAQLIBCLASS.NTamd64.AddReg
+ 
+[DAQLIBCLASS.NTamd64.AddReg]
+HKR,,,,%ClassName%
+
+;-------------- PCIDAQLIB Installation
+[PCIDAQLIB.NTamd64]
+CopyFiles=PCIDAQLIB.NTamd64.Sys_CopyFiles
+;CopyFiles=PCIDAQLIB.NTamd64.Sys_CopyFiles,PCIDAQLIB.NTamd64.Dll_CopyFiles
+;AddReg=PCIDAQLIB.NTamd64.AddReg
+
+[PCIDAQLIB.NTamd64.Services]
+AddService = PCIDAQLIB, 0x00000002 , PCIDAQLIB.NTamd64.AddService
+
+[PCIDAQLIB.NTamd64.AddService]
+DisplayName    = %PCIDAQLIB.SvcDesc%
+ServiceType    = 1                  ; SERVICE_KERNEL_DRIVER
+StartType      = 3                  ; SERVICE_DEMAND_START
+ErrorControl   = 0                  ; SERVICE_ERROR_IGNORE
+LoadOrderGroup = Extended Base
+ServiceBinary  = %10%\system32\Drivers\pcidaqlib.sys
+
+;[PCIDAQLIB.NTamd64.AddReg]
+
+[PCIDAQLIB.NTamd64.Sys_CopyFiles]
+pcidaqlib.sys
+
+;[PCIDAQLIB.NTamd64.Dll_CopyFiles]
+;daqlib.dll
+
+;-------------- USBLDDAQLIB Installation
+[USBLDDAQLIB.NTamd64]
+CopyFiles=USBLDDAQLIB.NTamd64.Sys_CopyFiles
+CopyInf=daqlib.inf
+
+[USBLDDAQLIB.NTamd64.Services]
+AddService = USBLDDAQLIB, 0x00000002, USBLDDAQLIB.NTamd64.AddService
+
+[USBLDDAQLIB.NTamd64.AddService]
+DisplayName    = %USBLDDAQLIB.SvcDesc%
+ServiceType    = 1                  ; SERVICE_KERNEL_DRIVER
+StartType      = 3                  ; SERVICE_DEMAND_START
+ErrorControl   = 1                  ; SERVICE_ERROR_NORMAL
+ServiceBinary  = %12%\usblddaqlib.sys
+AddReg         = USBLDDAQLIB.NTamd64.AddReg
+LoadOrderGroup = Base
+
+[USBLDDAQLIB.NTamd64.AddReg]
+HKR,,DevLoader,,*ntkern
+HKR,,NTMPDriver,,usblddaqlib.sys
+HKR,,"DebugFlags",0x00010001,3
+
+[USBLDDAQLIB.NTamd64.Sys_CopyFiles]
+usblddaqlib.sys
+
+;-------------- USBDAQLIB Installation
+[USBDAQLIB.NTamd64]
+CopyFiles=USBDAQLIB.NTamd64.Sys_CopyFiles  ;,USBDAQLIB.NTamd64.Dll_CopyFiles
+CopyInf=daqlib.inf
+
+[USBDAQLIB.NTamd64.Services]
+AddService = USBDAQLIB, 0x00000002, USBDAQLIB.NTamd64.AddService
+
+[USBDAQLIB.NTamd64.AddService]
+DisplayName    = %USBDAQLIB.SvcDesc%
+ServiceType    = 1                  ; SERVICE_KERNEL_DRIVER
+StartType      = 3                  ; SERVICE_DEMAND_START
+ErrorControl   = 1                  ; SERVICE_ERROR_NORMAL
+ServiceBinary  = %12%\usbdaqlib.sys
+AddReg         = USBDAQLIB.NTamd64.AddReg
+LoadOrderGroup = Base
+
+[USBDAQLIB.NTamd64.AddReg]
+HKR,,DevLoader,,*ntkern
+HKR,,NTMPDriver,,usbdaqlib.sys
+HKR,,"DebugFlags",0x00010001,3
+
+[USBDAQLIB.NTamd64.Sys_CopyFiles]
+usbdaqlib.sys
+usblddaqlib.sys
+
+;[USBDAQLIB.NTamd64.Dll_CopyFiles]
+;daqlib.dll
+
+;---------------------------------------------------------------;
+
+[Strings]
+String0="Measurement Computing Corp."
+String1="Measurement Computing Corp."
+Disk_Description = "DaqLib Software CD"
+ClassName = "DAS Component"
+PCIDAQLIB.SvcDesc = "PCI DaqLib Device Driver"
+USBLDDAQLIB.SvcDesc="USB-2500 Loader Driver"
+USBDAQLIB.SvcDesc="USB-2500 Driver"
+PCI2511.DevName = "PCI-2511"
+PCI2513.DevName = "PCI-2513"
+PCI2515.DevName = "PCI-2515"
+PCI2517.DevName = "PCI-2517"
+USB\VID_09DB&PID_0470.DeviceDesc="MCC USB2 Loader Device"
+USB\VID_09DB&PID_00B1.DeviceDesc="USB-2523"
+USB\VID_09DB&PID_00B2.DeviceDesc="USB-2527"
+USB\VID_09DB&PID_00B3.DeviceDesc="USB-2533"
+USB\VID_09DB&PID_00B4.DeviceDesc="USB-2537"
+USB\VID_09DB&PID_00CA.DeviceDesc="USB-QUAD08"
+USB\VID_09DB&PID_00CB.DeviceDesc="USB-1616HS"
+USB\VID_09DB&PID_00CC.DeviceDesc="USB-1616HS-2"
+USB\VID_09DB&PID_00CD.DeviceDesc="USB-1616HS-4"
+USB\VID_09DB&PID_00D5.DeviceDesc="USB-1602HS"
+USB\VID_09DB&PID_00D6.DeviceDesc="USB-1602HS-2AO"
+USB\VID_09DB&PID_00D7.DeviceDesc="USB-1604HS"
+USB\VID_09DB&PID_00D8.DeviceDesc="USB-1604HS-2AO"
+USB\VID_09DB&PID_00D9.DeviceDesc="USB-1616HS-2-BNC"

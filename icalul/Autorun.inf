@@ -1,0 +1,4 @@
+[autorun]
+icon=cd.ico
+open=msiexec /i ICalUL.msi
+
