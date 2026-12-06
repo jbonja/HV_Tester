@@ -29,6 +29,9 @@ class InstrumentService:
         self._config: InstrumentConfig | None = None
         self._mcc_ul: Any = None
         self._mcc_device_info: Any = None
+        self._mcc_ai_range: Any = None
+        self._mcc_ao_range: Any = None
+        self._mcc_ai_mode: str | None = None
         self._last_warning: str | None = None
 
     def connect(self, config: InstrumentConfig) -> str:
@@ -58,6 +61,9 @@ class InstrumentService:
         self._config = None
         self._mcc_ul = None
         self._mcc_device_info = None
+        self._mcc_ai_range = None
+        self._mcc_ao_range = None
+        self._mcc_ai_mode = None
         return f"Disconnected from {resource}"
 
     def set_allow_analog_output(self, enabled: bool) -> None:
@@ -105,7 +111,7 @@ class InstrumentService:
         ai_info = self._mcc_device_info.get_ai_info()
         if not ai_info.supported_ranges:
             raise RuntimeError("No supported AI ranges reported by board")
-        ai_range = ai_info.supported_ranges[0]
+        ai_range = self._mcc_ai_range or ai_info.supported_ranges[0]
         return float(self._mcc_ul.v_in(self._config.board_num, ai_channel, ai_range))
 
     def write_analog(self, ao_channel: int, volts: float, arm_output: bool = False) -> None:
@@ -120,7 +126,7 @@ class InstrumentService:
         ao_info = self._mcc_device_info.get_ao_info()
         if not ao_info.supported_ranges:
             raise RuntimeError("No supported AO ranges reported by board")
-        ao_range = ao_info.supported_ranges[0]
+        ao_range = self._mcc_ao_range or ao_info.supported_ranges[0]
         num_ao_chans = int(getattr(ao_info, "num_chans", 0) or 0)
         for channel in range(num_ao_chans):
             if channel == ao_channel:
@@ -174,6 +180,26 @@ class InstrumentService:
         ul.create_daq_device(self._config.board_num, selected)
 
         info = DaqDeviceInfo(self._config.board_num)
+        ai_info = info.get_ai_info() if info.supports_analog_input else None
+        ao_info = info.get_ao_info() if info.supports_analog_output else None
+        if ai_info and ai_info.supported_ranges:
+            self._mcc_ai_range = self._select_preferred_range(
+                ai_info.supported_ranges,
+                preferred_names=("UNI10VOLTS", "BIP10VOLTS"),
+            )
+        else:
+            self._mcc_ai_range = None
+
+        if ao_info and ao_info.supported_ranges:
+            self._mcc_ao_range = self._select_preferred_range(
+                ao_info.supported_ranges,
+                preferred_names=("UNI10VOLTS", "BIP10VOLTS"),
+            )
+        else:
+            self._mcc_ao_range = None
+
+        self._mcc_ai_mode = self._try_set_single_ended_input_mode(ul, self._config.board_num)
+
         self._mode = "mcc"
         self._connected_resource = resource
         self._mcc_ul = ul
@@ -181,7 +207,10 @@ class InstrumentService:
 
         return (
             f"Connected to MCC device {info.product_name} "
-            f"(uid={info.unique_id}, board={self._config.board_num})"
+            f"(uid={info.unique_id}, board={self._config.board_num}, "
+            f"AI-range={self._range_label(self._mcc_ai_range)}, "
+            f"AO-range={self._range_label(self._mcc_ao_range)}, "
+            f"AI-mode={self._mcc_ai_mode or 'unknown'})"
         )
 
     def _ensure_connected(self) -> None:
@@ -210,3 +239,47 @@ class InstrumentService:
                     add_dir(str(path))
                 except OSError:
                     pass
+
+    @staticmethod
+    def _range_label(range_obj: Any) -> str:
+        if range_obj is None:
+            return "auto"
+        return str(getattr(range_obj, "name", range_obj))
+
+    @staticmethod
+    def _select_preferred_range(supported_ranges: list[Any], preferred_names: tuple[str, ...]) -> Any:
+        normalized = [name.upper() for name in preferred_names]
+        for candidate in supported_ranges:
+            candidate_name = str(getattr(candidate, "name", candidate)).upper()
+            if candidate_name in normalized:
+                return candidate
+            for name in normalized:
+                if name in candidate_name:
+                    return candidate
+        return supported_ranges[0]
+
+    @staticmethod
+    def _try_set_single_ended_input_mode(ul: Any, board_num: int) -> str:
+        if not hasattr(ul, "a_input_mode"):
+            return "not-supported"
+
+        try:
+            enums = import_module("mcculw.enums")
+        except (ImportError, OSError, AttributeError):
+            return "not-supported"
+
+        enum_candidates = ("AiInputMode", "AInputMode", "AnalogInputMode", "InputMode")
+        for enum_name in enum_candidates:
+            enum_type = getattr(enums, enum_name, None)
+            if enum_type is None:
+                continue
+            mode = getattr(enum_type, "SINGLE_ENDED", None)
+            if mode is None:
+                continue
+            try:
+                ul.a_input_mode(board_num, mode)
+                return "single-ended"
+            except Exception:
+                continue
+
+        return "unconfigured"

@@ -80,6 +80,29 @@ The GUI includes the same safety model for AO writes:
 - Enable AO writes checkbox must be selected.
 - Arm phrase must be set to ARM.
 
+## Pulse Benchmark Modes
+The hardware pulse benchmark now supports two detector paths:
+- `legacy`: original width-over-threshold logic.
+- `hysteresis-area`: dual-threshold detector with area gate for short pulse recovery.
+- `both`: runs both detectors on the same captured waveform and reports side-by-side results.
+
+Run a direct comparison on one channel:
+
+```powershell
+python .\scripts\hw_probe.py --pulse-benchmark --arm-output --ao-channel 1 --mod-ai-channel 0 --mod-low-voltage 0.0 --mod-high-voltage 2.0 --pulse-frequencies 50,100,150,200,250,300,350,400,450,500 --pulse-cycles 40 --pulse-samples-per-half 16 --pulse-up-threshold 1.0 --pulse-width-ms 2.5 --pulse-min-detect-ratio 0.99 --pulse-detector both --pulse-refractory-ms 0.2
+```
+
+Run the full prompted bench suite with both detectors enabled:
+
+```powershell
+python .\scripts\run_bench_archive.py --pulse-enabled --pulse-detector both --pulse-refractory-ms 0.2
+```
+
+Optional tuning flags for `hysteresis-area` mode:
+- `--pulse-down-threshold`
+- `--pulse-min-area-vs`
+- `--pulse-refractory-ms`
+
 ## Git Remote
 Repository is intended to sync with:
 - `https://github.com/jbonja/HV_Tester.git`

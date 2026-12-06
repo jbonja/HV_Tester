@@ -1,0 +1,2 @@
+ao_channel,ai_channel,status,points,max_frequency_hz,baseline_abs_gain,gain_at_max_abs,cutoff_3db_hz,detail_csv_path
+1,0,ok,10,50000.0,0.9999895473818015,9.860137879513786e-06,1000.0,reports\hw_map_detail_ao1_ai0_20261206_125612.csv
