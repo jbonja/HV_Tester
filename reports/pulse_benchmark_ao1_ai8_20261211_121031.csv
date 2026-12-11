@@ -1,0 +1,5 @@
+frequency_hz,sample_rate_sps,detector_mode,cycles_expected,cycles_detected,detection_ratio,pass_ratio,cycles_detected_legacy,detection_ratio_legacy,pass_ratio_legacy,cycles_detected_hyst_area,detection_ratio_hyst_area,pass_ratio_hyst_area,samples_per_half,pulse_width_ms,pulse_width_counts,up_threshold_v,down_threshold_v,min_area_vs,refractory_ms,ai_min_v,ai_max_v
+10.0,320,both,20,0,0.0,False,0,0.0,False,0,0.0,False,16,2.5,0.8,0.05,0.03,1.7500000000000002e-05,0.2,-0.0017936023868969642,0.0013616417345474474
+20.0,640,both,20,0,0.0,False,0,0.0,False,0,0.0,False,16,2.5,1.6,0.05,0.03,1.7500000000000002e-05,0.2,-0.0017936023868969642,0.0013616417345474474
+50.0,1600,both,20,0,0.0,False,0,0.0,False,0,0.0,False,16,2.5,4.0,0.05,0.03,1.7500000000000002e-05,0.2,-0.001478077974752523,0.0016771661466918886
+100.0,3200,both,20,0,0.0,False,0,0.0,False,0,0.0,False,16,2.5,8.0,0.05,0.03,1.7500000000000002e-05,0.2,-0.001478077974752523,0.0013616417345474474
