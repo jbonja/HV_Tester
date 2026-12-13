@@ -110,6 +110,26 @@ In Engineering mode (`Ctrl+Shift+E`), the DAQ panel includes a `Pulse detector` 
 
 Legacy remains the default. Select the detector before pressing `Start`; `Update Values` is not required separately, because the selection is applied when a run starts.
 
+## Run Defaults And Output Safety
+Production calibration is **8333** volts of high voltage per volt of analog I/O. A fresh screen and a default `.dat` file use that value. Present Voltage is the monitor reading times Calibrate HV, and the analog setpoint is commanded HV divided by Calibrate HV. At 8333, 17 kV is about 2.041 V on AO and 23 kV is about 2.760 V.
+
+The USB-2627 acquisition defaults are 8 stations on AI0-AI7 and the HV monitor on AI8. The counts table still shows 24 rows. Active station count is configurable; channels the board does not have are not scanned.
+
+Auto mode holds at the ending voltage for **15 minutes** (Hold (min) on the main screen) and shows a countdown on the status bar. When the hold finishes, the analog output is set to 0 V and a Cycle complete dialog is shown. The same zero is written on Stop, on a worker error, on startup before any other analog command, and on window close or process exit before the DAQ is released.
+
+Commands above 3.0 V (about 25 kV at 8333) are refused unless Engineering mode has `AO limit override` checked. Output is still clamped to the DAQ range of 0 V to 10 V.
+
+Save and the automatic results file record the ending voltage, the hold duration, and the counts before the screen clears those fields. The file name is `PartNumber-BlockNumber-QuantityTested-Date`. Face Plate ID is the part number when Part number is blank. Block Number and Qty Tested are on the main screen.
+
+## Bench Check With HV Disconnected
+Do this with the high-voltage supply disconnected and a scope or DMM on the analog-output terminal:
+
+1. Start the app and confirm the AO terminal is 0 V before a run.
+2. Arm the output, run to an end voltage of 17 kV, 20 kV, and 23 kV with Calibrate HV 8333, and confirm about 2.041 V, 2.401 V, and 2.760 V.
+3. Press Stop and confirm the terminal returns to 0 V.
+4. Close the app and confirm the terminal is still 0 V.
+5. Unplug and replug the USB board, start the app again, and confirm the terminal is 0 V.
+
 ## Git Remote
 Repository is intended to sync with:
 - `https://github.com/jbonja/HV_Tester.git`

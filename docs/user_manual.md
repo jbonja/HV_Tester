@@ -70,6 +70,26 @@ Open Engineering mode with `Ctrl+Shift+E`. The DAQ panel includes `Pulse detecto
 
 The default is `Legacy`. Select `Hysteresis + Area` before pressing `Start`.
 
+## Defaults
+- Calibrate HV defaults to **8333**. Present Voltage = monitor volts x Calibrate HV. The analog setpoint = commanded HV / Calibrate HV.
+- Active stations default to **8** (AI0-AI7). The HV monitor defaults to **AI8**. Both are set in Engineering mode. The counts table still has 24 rows. Channels that are not on the board are not read.
+- Hold (min) defaults to **15**. In auto mode the run stays at the ending voltage, the status bar counts down, then the output returns to 0 V and a Cycle complete dialog is shown.
+
+## Output Safety
+The analog output is written to 0 V when the app starts, before a run setpoint, on Stop, when a run completes, when a run errors, and when the window closes, before the DAQ is released. A commanded output above 3.0 V (about 25 kV at 8333) is refused unless Engineering mode has `AO limit override` checked. The hardware range is 0 V to 10 V.
+
+## Saving Results
+Save requires login. The saved file keeps the ending voltage, the hold duration, and the counts from the run, including after Stop clears those fields on screen. A finished run is also written automatically under `results/`.
+
+The file name follows the work instruction: `PartNumber-BlockNumber-QuantityTested-YYYYMMDD`. Face Plate ID is used as the part number when the engineering Part number field is blank. Block Number and Qty Tested are on the main screen.
+
+## Bench Check With HV Disconnected
+With the high-voltage supply disconnected, measure the analog-output terminal with a scope or DMM:
+
+- After the app starts, the terminal is 0 V.
+- At end voltages of 17 kV, 20 kV, and 23 kV with Calibrate HV 8333, the terminal is about 2.041 V, 2.401 V, and 2.760 V.
+- After Stop, after closing the app, and after unplugging and replugging the USB board and starting again, the terminal is 0 V.
+
 ## Notes
-- Present Voltage is derived from AI reading multiplied by Calibrate HV.
+- Present Voltage is derived from the AI reading multiplied by Calibrate HV.
 - Save requires successful login.
