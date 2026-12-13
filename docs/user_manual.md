@@ -63,6 +63,13 @@ Advanced tuning parameters for `hysteresis-area`:
 - `--pulse-min-area-vs`
 - `--pulse-refractory-ms`
 
+## GUI Pulse Detector Selection
+Open Engineering mode with `Ctrl+Shift+E`. The DAQ panel includes `Pulse detector`:
+- `Legacy` is the original width-over-threshold counting method.
+- `Hysteresis + Area` uses dual thresholds and area accumulation to improve detection of short pulses.
+
+The default is `Legacy`. Select `Hysteresis + Area` before pressing `Start`.
+
 ## Notes
 - Present Voltage is derived from AI reading multiplied by Calibrate HV.
 - Save requires successful login.

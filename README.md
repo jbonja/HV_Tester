@@ -103,6 +103,13 @@ Optional tuning flags for `hysteresis-area` mode:
 - `--pulse-min-area-vs`
 - `--pulse-refractory-ms`
 
+## GUI Pulse Detector Toggle
+In Engineering mode (`Ctrl+Shift+E`), the DAQ panel includes a `Pulse detector` selector:
+- `Legacy`: existing width-over-threshold counting.
+- `Hysteresis + Area`: dual-threshold area counting for short or narrow pulses.
+
+Legacy remains the default. Select the detector before pressing `Start`; `Update Values` is not required separately, because the selection is applied when a run starts.
+
 ## Git Remote
 Repository is intended to sync with:
 - `https://github.com/jbonja/HV_Tester.git`

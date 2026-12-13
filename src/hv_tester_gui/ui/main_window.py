@@ -1,11 +1,11 @@
 from __future__ import annotations
 
+import threading
+import time
 import tkinter as tk
 from datetime import datetime
 from pathlib import Path
 from time import monotonic
-import threading
-import time
 from tkinter import filedialog, messagebox, scrolledtext, simpledialog, ttk
 
 from hv_tester_gui.models.instrument import InstrumentConfig
@@ -50,6 +50,15 @@ class MainWindow:
         self._legacy_last_quiet_t = monotonic()
         self._legacy_last_quiet_state = True
         self._legacy_high_counts = [0.0 for _ in range(self._legacy_num_chans)]
+        self._legacy_pulse_detector = "legacy"
+        self._legacy_pulse_down_ratio = 0.6
+        self._legacy_pulse_refractory_s = 0.0002
+        self._legacy_pulse_armed = [False for _ in range(self._legacy_num_chans)]
+        self._legacy_pulse_area = [0.0 for _ in range(self._legacy_num_chans)]
+        self._legacy_pulse_refractory_until = [0.0 for _ in range(self._legacy_num_chans)]
+        now = monotonic()
+        self._legacy_pulse_last_sample_t = [now for _ in range(self._legacy_num_chans)]
+        self._legacy_min_area_vs = 0.00035
         self._legacy_active_chans = 24
         self._legacy_monitor_ch = 24
         self._legacy_last_loop_quiet = True
@@ -120,6 +129,7 @@ class MainWindow:
         self.tolerance_var = tk.StringVar(value="0.25")
         self.active_channels_var = tk.StringVar(value="24")
         self.monitor_channel_var = tk.StringVar(value="24")
+        self.pulse_detector_var = tk.StringVar(value="Legacy")
         self.engineering_status_var = tk.StringVar(value="Legacy loop idle")
 
         self._param_entries: list[tk.Entry] = []
@@ -187,15 +197,23 @@ class MainWindow:
         tk.Entry(self._engineering_frame, textvariable=self.monitor_channel_var, width=8).grid(
             row=9, column=1, padx=6, pady=2, sticky="w"
         )
+        tk.Label(self._engineering_frame, text="Pulse detector").grid(row=10, column=0, sticky="w", padx=6, pady=2)
+        ttk.Combobox(
+            self._engineering_frame,
+            textvariable=self.pulse_detector_var,
+            values=("Legacy", "Hysteresis + Area"),
+            state="readonly",
+            width=16,
+        ).grid(row=10, column=1, padx=6, pady=2, sticky="w")
 
         tk.Button(self._engineering_frame, text="Read AI", width=14, command=self._read_ai).grid(
-            row=10, column=0, columnspan=2, padx=6, pady=3
-        )
-        tk.Button(self._engineering_frame, text="Write AO", width=14, command=self._write_ao).grid(
             row=11, column=0, columnspan=2, padx=6, pady=3
         )
-        tk.Button(self._engineering_frame, text="Run Loopback", width=14, command=self._run_loopback).grid(
+        tk.Button(self._engineering_frame, text="Write AO", width=14, command=self._write_ao).grid(
             row=12, column=0, columnspan=2, padx=6, pady=3
+        )
+        tk.Button(self._engineering_frame, text="Run Loopback", width=14, command=self._run_loopback).grid(
+            row=13, column=0, columnspan=2, padx=6, pady=3
         )
         tk.Label(
             self._engineering_frame,
@@ -203,7 +221,7 @@ class MainWindow:
             justify=tk.LEFT,
             anchor="w",
             width=28,
-        ).grid(row=13, column=0, columnspan=2, padx=6, pady=(4, 2), sticky="w")
+        ).grid(row=14, column=0, columnspan=2, padx=6, pady=(4, 2), sticky="w")
 
         table_frame = ttk.LabelFrame(root_frame, text="Counts")
         table_frame.pack(fill=tk.BOTH, expand=True)
@@ -715,9 +733,18 @@ class MainWindow:
             self._legacy_q_thresh = self._parse_float(self.q_thresh_var, "Quiet Threshold")
             self._legacy_up_thresh = self._parse_float(self.up_thresh_var, "Upper Threshold")
             self._legacy_pulse_width_ms = self._parse_float(self.low_thresh_var, "Pulse Width")
-            self._legacy_volt_incr_lv = self._parse_float(self.volt_incr_var, "Voltage Increment") / self._legacy_cal_hv
-            self._legacy_rate_incr_lv = self._parse_float(self.rate_incr_var, "Increase Rate") / self._legacy_cal_hv
-            self._legacy_end_v_lv = max(self._parse_float(self.end_voltage_var, "End Voltage") / self._legacy_cal_hv, 0.0)
+            self._legacy_pulse_detector = (
+                "hysteresis_area" if self.pulse_detector_var.get() == "Hysteresis + Area" else "legacy"
+            )
+            self._legacy_pulse_down_ratio = 0.6
+            self._legacy_pulse_refractory_s = 0.0002
+            pulse_width_s = max(self._legacy_pulse_width_ms / 1000.0, 0.0)
+            self._legacy_min_area_vs = max(pulse_width_s * max(self._legacy_up_thresh - self._legacy_pulse_down_ratio * self._legacy_up_thresh, 0.0) * 0.8, 0.00035)
+            now = monotonic()
+            self._legacy_pulse_armed = [False for _ in range(self._legacy_num_chans)]
+            self._legacy_pulse_area = [0.0 for _ in range(self._legacy_num_chans)]
+            self._legacy_pulse_refractory_until = [0.0 for _ in range(self._legacy_num_chans)]
+            self._legacy_pulse_last_sample_t = [now for _ in range(self._legacy_num_chans)]
         active_chans = self._parse_int(self.active_channels_var, "Active channels")
         if active_chans not in (8, 24):
             raise RuntimeError("Active channels must be 8 or 24")
@@ -738,6 +765,15 @@ class MainWindow:
             self._legacy_last_quiet_t = monotonic()
             self._legacy_last_quiet_state = True
             self._legacy_high_counts = [0.0 for _ in range(self._legacy_num_chans)]
+            self._legacy_pulse_detector = "legacy"
+            self._legacy_pulse_down_ratio = 0.6
+            self._legacy_pulse_refractory_s = 0.0002
+            self._legacy_pulse_armed = [False for _ in range(self._legacy_num_chans)]
+            self._legacy_pulse_area = [0.0 for _ in range(self._legacy_num_chans)]
+            self._legacy_pulse_refractory_until = [0.0 for _ in range(self._legacy_num_chans)]
+            now = monotonic()
+            self._legacy_pulse_last_sample_t = [now for _ in range(self._legacy_num_chans)]
+            self._legacy_min_area_vs = 0.00035
             self._legacy_last_loop_quiet = True
             self._legacy_monitor_lv = 0.0
             self._legacy_completed = False
@@ -827,12 +863,38 @@ class MainWindow:
                         if sample >= self._legacy_up_thresh:
                             self._legacy_high_counts[idx] += 1.0
 
-                        if sample < self._legacy_up_thresh and self._legacy_high_counts[idx] > self._legacy_pulse_width_counts:
+                        if (
+                            sample < self._legacy_up_thresh
+                            and self._legacy_high_counts[idx] > self._legacy_pulse_width_counts
+                            and self._legacy_pulse_detector != "hysteresis_area"
+                        ):
                             self._counts[idx] += 1
                             self._counts_per_min[idx] += 1.0 / self._legacy_period_min
 
                         if sample < self._legacy_up_thresh:
                             self._legacy_high_counts[idx] = 0.0
+
+                        if self._legacy_pulse_detector == "hysteresis_area":
+                            now = monotonic()
+                            dt = max(now - self._legacy_pulse_last_sample_t[idx], 0.0)
+                            self._legacy_pulse_last_sample_t[idx] = now
+                            down_threshold = self._legacy_pulse_down_ratio * self._legacy_up_thresh
+
+                            if now < self._legacy_pulse_refractory_until[idx]:
+                                pass
+                            elif not self._legacy_pulse_armed[idx] and sample >= self._legacy_up_thresh:
+                                self._legacy_pulse_armed[idx] = True
+                                self._legacy_pulse_area[idx] = 0.0
+                            elif self._legacy_pulse_armed[idx]:
+                                if sample >= down_threshold:
+                                    self._legacy_pulse_area[idx] += sample * dt
+                                if sample < down_threshold:
+                                    if self._legacy_pulse_area[idx] >= self._legacy_min_area_vs:
+                                        self._counts[idx] += 1
+                                        self._counts_per_min[idx] += 1.0 / self._legacy_period_min
+                                        self._legacy_pulse_refractory_until[idx] = now + self._legacy_pulse_refractory_s
+                                    self._legacy_pulse_armed[idx] = False
+                                    self._legacy_pulse_area[idx] = 0.0
 
                 try:
                     monitor = float(self._instrument_service.read_analog(monitor_ch))
@@ -850,8 +912,7 @@ class MainWindow:
                             self._legacy_pres_v_lv = min(next_v, self._legacy_end_v_lv)
                         else:
                             self._legacy_pres_v_lv = max(next_v, 0.0)
-                        if self._legacy_pres_v_lv > self._legacy_dest_v_lv:
-                            self._legacy_dest_v_lv = self._legacy_pres_v_lv
+                        self._legacy_dest_v_lv = max(self._legacy_dest_v_lv, self._legacy_pres_v_lv)
                         output_v = self._legacy_pres_v_lv
                     else:
                         output_v = None
