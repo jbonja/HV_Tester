@@ -1,15 +1,27 @@
 from __future__ import annotations
 
-import tkinter as tk
-from datetime import datetime
-from pathlib import Path
-from time import monotonic
+import atexit
+import signal
 import threading
 import time
+import tkinter as tk
+from dataclasses import replace
+from datetime import datetime
+from pathlib import Path
 from tkinter import filedialog, messagebox, scrolledtext, simpledialog, ttk
 
+from hv_tester_gui.constants import (
+    DEFAULT_ACTIVE_STATIONS,
+    DEFAULT_CAL_HV,
+    DEFAULT_HOLD_MINUTES,
+    DEFAULT_MONITOR_CHANNEL,
+    DISPLAY_ROWS,
+    RESULTS_DIRNAME,
+)
 from hv_tester_gui.models.instrument import InstrumentConfig
 from hv_tester_gui.services.instrument_service import InstrumentService
+from hv_tester_gui.services.results_file import RunRecord
+from hv_tester_gui.services.run_controller import Phase, RunController, RunParams, RunView, format_hms
 
 
 class MainWindow:
@@ -22,49 +34,27 @@ class MainWindow:
         self._configure_legacy_look()
 
         self._instrument_service = InstrumentService()
+        self._run = RunController(self._instrument_service)
         self._connected = False
         self._logged_in = False
         self._running = False
+        self._settled = False
+        self._shutting_down = False
         self._start_dt = datetime.now()
-        self._counts = [0 for _ in range(24)]
-        self._counts_per_min = [0.0 for _ in range(24)]
-        self._id_strings = ["" for _ in range(24)]
+        self._counts = [0 for _ in range(DISPLAY_ROWS)]
+        self._counts_per_min = [0.0 for _ in range(DISPLAY_ROWS)]
+        self._id_strings = ["" for _ in range(DISPLAY_ROWS)]
         self._strict_legacy_mode = True
         self._legacy_recall_mode = True
-        self._legacy_num_chans = 24
-        self._legacy_sample_count = 0
-        self._legacy_sample_rate = 60.0
-        self._legacy_period_min = 10.0
-        self._legacy_q_period_s = 10
-        self._legacy_q_thresh = 2.5
-        self._legacy_up_thresh = 3.5
-        self._legacy_pulse_width_ms = 2.5
-        self._legacy_pulse_width_counts = 1.0
-        self._legacy_rate_incr_lv = 0.0
-        self._legacy_volt_incr_lv = 0.0
-        self._legacy_pres_v_lv = 0.0
-        self._legacy_dest_v_lv = 0.0
-        self._legacy_end_v_lv = 0.0
-        self._legacy_cal_hv = 83333.0
-        self._legacy_quiet_time = 0.0
-        self._legacy_last_quiet_t = monotonic()
-        self._legacy_last_quiet_state = True
-        self._legacy_high_counts = [0.0 for _ in range(self._legacy_num_chans)]
-        self._legacy_active_chans = 24
-        self._legacy_monitor_ch = 24
-        self._legacy_last_loop_quiet = True
-        self._legacy_monitor_lv = 0.0
-        self._legacy_ao_channel = 0
-        self._legacy_worker_lock = threading.Lock()
-        self._legacy_worker_stop = threading.Event()
-        self._legacy_worker_thread: threading.Thread | None = None
-        self._legacy_completed = False
+        self._worker_thread: threading.Thread | None = None
 
         self._build_ui()
         self._set_editable(False)
         self._refresh_table()
         self._apply_screen_mode()
+        self._install_shutdown_hooks()
         self.root.bind("<Control-Shift-E>", self._toggle_engineering_view)
+        self.root.after(200, self._startup_safe_zero)
 
     def _build_ui(self) -> None:
         root_frame = tk.Frame(self.root, padx=8, pady=8, bg=self._legacy_bg)
@@ -107,7 +97,10 @@ class MainWindow:
         self.rate_incr_var = tk.StringVar(value="100")
         self.q_thresh_var = tk.StringVar(value="2.5")
         self.q_period_var = tk.StringVar(value="10")
-        self.cal_hv_var = tk.StringVar(value="83333")
+        self.cal_hv_var = tk.StringVar(value=str(int(DEFAULT_CAL_HV)))
+        self.hold_minutes_var = tk.StringVar(value=str(int(DEFAULT_HOLD_MINUTES)))
+        self.block_number_var = tk.StringVar(value="")
+        self.qty_var = tk.StringVar(value="")
 
         self.resource_var = tk.StringVar(value="MCC::USB-2627")
         self.board_num_var = tk.StringVar(value="0")
@@ -118,13 +111,18 @@ class MainWindow:
         self.ao_channel_var = tk.StringVar(value="0")
         self.target_voltage_var = tk.StringVar(value="1.0")
         self.tolerance_var = tk.StringVar(value="0.25")
-        self.active_channels_var = tk.StringVar(value="24")
-        self.monitor_channel_var = tk.StringVar(value="24")
+        self.active_channels_var = tk.StringVar(value=str(DEFAULT_ACTIVE_STATIONS))
+        self.monitor_channel_var = tk.StringVar(value=str(DEFAULT_MONITOR_CHANNEL))
+        self.pulse_detector_var = tk.StringVar(value="Legacy")
+        self.part_number_var = tk.StringVar(value="")
+        self.ao_override_var = tk.BooleanVar(value=False)
         self.engineering_status_var = tk.StringVar(value="Legacy loop idle")
 
         self._param_entries: list[tk.Entry] = []
 
         self._add_labeled_entry(form, "Face Plate ID:", self.plate_var, 0, 0, 20)
+        self._add_labeled_entry(form, "Block Number:", self.block_number_var, 0, 2, 12)
+        self._add_labeled_entry(form, "Qty Tested:", self.qty_var, 0, 4, 8)
         self._add_labeled_entry(form, "Starting Voltage:", self.start_voltage_var, 1, 0)
         self._add_labeled_entry(form, "End Voltage:", self.end_voltage_var, 2, 0)
         self._add_labeled_entry(form, "Present Voltage:", self.present_voltage_var, 3, 0, state="readonly")
@@ -137,6 +135,7 @@ class MainWindow:
         self._add_labeled_entry(form, "Pulse Width (msec):", self.low_thresh_var, 2, 4)
         self._add_labeled_entry(form, "Period Length (s):", self.period_var, 3, 4)
         self._add_labeled_entry(form, "Voltage Increment:", self.volt_incr_var, 4, 0)
+        self._add_labeled_entry(form, "Hold (min):", self.hold_minutes_var, 4, 2)
         self._add_labeled_entry(form, "Increase Rate (V/s):", self.rate_incr_var, 5, 0)
         self._add_labeled_entry(form, "Quiet Threshold (cnt/min):", self.q_thresh_var, 4, 4)
         self._add_labeled_entry(form, "Quiet Period (s):", self.q_period_var, 5, 4)
@@ -179,23 +178,39 @@ class MainWindow:
         ttk.Combobox(
             self._engineering_frame,
             textvariable=self.active_channels_var,
-            values=("8", "24"),
-            state="readonly",
+            values=("8", "16", "24"),
             width=6,
         ).grid(row=8, column=1, padx=6, pady=2, sticky="w")
         tk.Label(self._engineering_frame, text="Monitor ch").grid(row=9, column=0, sticky="w", padx=6, pady=2)
         tk.Entry(self._engineering_frame, textvariable=self.monitor_channel_var, width=8).grid(
             row=9, column=1, padx=6, pady=2, sticky="w"
         )
+        tk.Label(self._engineering_frame, text="Pulse detector").grid(row=10, column=0, sticky="w", padx=6, pady=2)
+        ttk.Combobox(
+            self._engineering_frame,
+            textvariable=self.pulse_detector_var,
+            values=("Legacy", "Hysteresis + Area"),
+            state="readonly",
+            width=16,
+        ).grid(row=10, column=1, padx=6, pady=2, sticky="w")
+        tk.Checkbutton(
+            self._engineering_frame,
+            text="AO limit override",
+            variable=self.ao_override_var,
+        ).grid(row=11, column=0, columnspan=2, sticky="w", padx=6, pady=2)
+        tk.Label(self._engineering_frame, text="Part number").grid(row=12, column=0, sticky="w", padx=6, pady=2)
+        tk.Entry(self._engineering_frame, textvariable=self.part_number_var, width=16).grid(
+            row=12, column=1, padx=6, pady=2, sticky="w"
+        )
 
         tk.Button(self._engineering_frame, text="Read AI", width=14, command=self._read_ai).grid(
-            row=10, column=0, columnspan=2, padx=6, pady=3
+            row=13, column=0, columnspan=2, padx=6, pady=3
         )
         tk.Button(self._engineering_frame, text="Write AO", width=14, command=self._write_ao).grid(
-            row=11, column=0, columnspan=2, padx=6, pady=3
+            row=14, column=0, columnspan=2, padx=6, pady=3
         )
         tk.Button(self._engineering_frame, text="Run Loopback", width=14, command=self._run_loopback).grid(
-            row=12, column=0, columnspan=2, padx=6, pady=3
+            row=15, column=0, columnspan=2, padx=6, pady=3
         )
         tk.Label(
             self._engineering_frame,
@@ -203,7 +218,7 @@ class MainWindow:
             justify=tk.LEFT,
             anchor="w",
             width=28,
-        ).grid(row=13, column=0, columnspan=2, padx=6, pady=(4, 2), sticky="w")
+        ).grid(row=16, column=0, columnspan=2, padx=6, pady=(4, 2), sticky="w")
 
         table_frame = ttk.LabelFrame(root_frame, text="Counts")
         table_frame.pack(fill=tk.BOTH, expand=True)
@@ -280,7 +295,7 @@ class MainWindow:
         file_menu.add_command(label="Save", command=self._on_save)
         file_menu.add_command(label="Recall", command=self._on_recall)
         file_menu.add_separator()
-        file_menu.add_command(label="Exit", command=self.root.destroy)
+        file_menu.add_command(label="Exit", command=self._on_close)
         menubar.add_cascade(label="File", menu=file_menu)
 
         edit_menu = tk.Menu(menubar, tearoff=0)
@@ -396,6 +411,7 @@ class MainWindow:
         text.configure(state=tk.DISABLED)
 
     def _ensure_password_file(self) -> Path:
+        # Local credential file. Create a default when it is missing. Never log its contents.
         path = Path("incom.pwd")
         if not path.exists():
             path.write_text("incom xxxx\n", encoding="ascii")
@@ -470,17 +486,7 @@ class MainWindow:
 
     def _on_update_values(self) -> None:
         try:
-            _ = self._parse_float(self.start_voltage_var, "Starting Voltage")
-            _ = self._parse_float(self.end_voltage_var, "End Voltage")
-            _ = self._parse_float(self.up_thresh_var, "Upper Threshold")
-            _ = self._parse_float(self.low_thresh_var, "Pulse Width")
-            _ = self._parse_int(self.period_var, "Period Length")
-            _ = self._parse_float(self.volt_incr_var, "Voltage Increment")
-            _ = self._parse_float(self.rate_incr_var, "Increase Rate")
-            _ = self._parse_float(self.q_thresh_var, "Quiet Threshold")
-            _ = self._parse_int(self.q_period_var, "Quiet Period")
-            _ = self._parse_float(self.cal_hv_var, "Calibrate HV")
-            self._apply_legacy_params()
+            self._run.configure(self._collect_run_params())
             self._append_log("Values updated")
         except RuntimeError as exc:
             messagebox.showerror("Update Values", str(exc))
@@ -488,27 +494,29 @@ class MainWindow:
     def _on_start(self) -> None:
         try:
             self._sync_output_gate()
-            self._on_update_values()
+            params = self._collect_run_params()
+            self._instrument_service.set_engineering_override(params.engineering_override)
+            self._run.configure(params)
+            available = self._instrument_service.ai_channel_count
+            if params.active_stations > available:
+                self._append_log(
+                    f"Active stations {params.active_stations} clamped to {available} inputs on this board"
+                )
             self._start_dt = datetime.now()
             self.start_time_var.set(self._start_dt.strftime("%H:%M:%S"))
-            self._legacy_reset_runtime()
+            self._settled = False
+            self._run.start()
             self._running = True
-            self._legacy_completed = False
-            start_v = self._parse_float(self.start_voltage_var, "Starting Voltage")
-            cal_hv = max(self._parse_float(self.cal_hv_var, "Calibrate HV"), 1e-9)
-            if self._is_output_armed() and cal_hv != 0:
-                self._instrument_service.write_analog(
-                    ao_channel=self._parse_int(self.ao_channel_var, "AO channel"),
-                    volts=start_v / cal_hv,
-                    arm_output=True,
-                )
-                self._append_log(f"Start output set to {start_v:.3f} V HV equivalent")
+            self._sync_from_run()
+            if self._is_output_armed():
+                self._append_log("Run started. Output was set to 0 V before the starting setpoint.")
             else:
-                self._append_log("Start pressed (AO not armed; no output write)")
-            self._start_legacy_worker()
+                self._append_log("Run started (AO not armed; setpoint was not written)")
+            self._start_worker()
             self._legacy_poll()
             self._tick()
         except RuntimeError as exc:
+            self._running = False
             messagebox.showerror("Start", str(exc))
 
     def _tick(self) -> None:
@@ -521,29 +529,25 @@ class MainWindow:
         if len(elapsed_text) == 7:
             elapsed_text = f"0{elapsed_text}"
         self.elapsed_time_var.set(elapsed_text)
-
-        with self._legacy_worker_lock:
-            if self._legacy_sample_count > 0:
-                self._legacy_sample_rate = max((self._legacy_sample_count * 60.0) / self._legacy_num_chans, 1.0)
-                self._legacy_sample_count = 0
-
+        count = self._run.consume_sample_count()
+        if count > 0:
+            self._run.note_sample_window(count, 1.0)
         self.root.after(1000, self._tick)
 
     def _on_stop(self) -> None:
+        # Freeze the ending voltage and counts before the screen fields are cleared.
         self._running = False
-        self._stop_legacy_worker()
-        self.start_voltage_var.set("0")
-        self.end_voltage_var.set("0")
-        self._legacy_apply_stop_state()
-        if self._connected:
-            msg = self._instrument_service.disconnect()
-            self._append_log(msg)
-            self._connected = False
-        self.start_time_var.set("00:00:00")
-        self.present_time_var.set("00:00:00")
-        self.elapsed_time_var.set("00:00:00")
-        self.present_voltage_var.set("0")
-        self._append_log("Stopped")
+        try:
+            if self._run.phase in (Phase.RUNNING, Phase.HOLDING):
+                self._push_identity()
+                self._run.stop()
+        except RuntimeError as exc:
+            messagebox.showerror("Stop", str(exc))
+        self._stop_worker()
+        self._clear_voltage_display()
+        self._disconnect_if_needed()
+        self._ready_bar.configure(text="Ready")
+        self._append_log("Stopped. Output set to 0 V.")
 
     def _on_clear_ids(self) -> None:
         self.plate_var.set("")
@@ -556,44 +560,24 @@ class MainWindow:
             messagebox.showerror("Save", "Not allowed: please log in first")
             return
 
+        try:
+            record = self._record_for_save()
+        except RuntimeError as exc:
+            messagebox.showerror("Save", str(exc))
+            return
+
         path = filedialog.asksaveasfilename(
             parent=self.root,
             title="Write Data File",
             defaultextension=".dat",
+            initialfile=record.suggested_filename(),
             filetypes=[("Data files", "*.dat"), ("All files", "*.*")],
         )
         if not path:
             return
 
         try:
-            low_threshold = self._parse_float(self.low_thresh_var, "Pulse Width")
-            up_threshold = self._parse_float(self.up_thresh_var, "Upper Threshold")
-            period = self._parse_int(self.period_var, "Period Length")
-            q_period = self._parse_int(self.q_period_var, "Quiet Period")
-            volt_incr = self._parse_float(self.volt_incr_var, "Voltage Increment")
-            rate_incr = self._parse_float(self.rate_incr_var, "Increase Rate")
-            q_thresh = self._parse_float(self.q_thresh_var, "Quiet Threshold")
-            start_voltage = self._parse_float(self.start_voltage_var, "Starting Voltage")
-            end_voltage = self._parse_float(self.end_voltage_var, "End Voltage")
-            cal_hv = self._parse_float(self.cal_hv_var, "Calibrate HV")
-
-            with open(path, "w", encoding="ascii", errors="ignore") as fp:
-                fp.write("DO_NOT_CHANGE_ORDER_OF_VARIABLES\n")
-                fp.write(f"m_lowThreshold {low_threshold:.4f}\n")
-                fp.write(f"m_upThreshold {up_threshold:.4f}\n")
-                fp.write(f"m_period {period:d}\n")
-                fp.write(f"m_qPeriod {q_period:d}\n")
-                fp.write(f"m_voltIncr {volt_incr:.4f}\n")
-                fp.write(f"m_rateIncr {rate_incr:.4f}\n")
-                fp.write(f"m_qThresh {q_thresh:.4f}\n")
-                fp.write(f"m_startVoltage {start_voltage:.4f}\n")
-                fp.write(f"m_endVoltage {end_voltage:.4f}\n")
-                fp.write(f"m_calHV {cal_hv:.4f}\n")
-                fp.write(f"PLATE ID: {self.plate_var.get()}\n")
-                fp.write("CH \tCOUNTS\tID STRING\n")
-                fp.writelines(
-                    f"{idx + 1}\t{self._counts[idx]}\t{self._get_id_text(idx)}\n" for idx in range(24)
-                )
+            record.write(Path(path))
             self._append_log(f"Saved {path}")
         except OSError as exc:
             messagebox.showerror("Save", f"Could not write file: {exc}")
@@ -630,6 +614,14 @@ class MainWindow:
                     self.end_voltage_var.set(line.split(maxsplit=1)[1])
                 elif line.startswith("m_calHV"):
                     self.cal_hv_var.set(line.split(maxsplit=1)[1])
+                elif line.startswith("m_holdMinutes"):
+                    self.hold_minutes_var.set(line.split(maxsplit=1)[1])
+                elif line.startswith("m_partNumber"):
+                    self.part_number_var.set(line.split(maxsplit=1)[1])
+                elif line.startswith("m_blockNumber"):
+                    self.block_number_var.set(line.split(maxsplit=1)[1])
+                elif line.startswith("m_quantityTested"):
+                    self.qty_var.set(line.split(maxsplit=1)[1])
                 elif line.startswith("PLATE ID:"):
                     self.plate_var.set(line.replace("PLATE ID:", "", 1).strip())
                 elif not self._legacy_recall_mode and "\t" in line and line.split("\t", 1)[0].strip().isdigit():
@@ -674,6 +666,7 @@ class MainWindow:
     def _write_ao(self) -> None:
         try:
             self._sync_output_gate()
+            self._instrument_service.set_engineering_override(bool(self.ao_override_var.get()))
             ao_channel = self._parse_int(self.ao_channel_var, "AO channel")
             target_voltage = self._parse_float(self.target_voltage_var, "Target voltage")
             self._instrument_service.write_analog(ao_channel, target_voltage, arm_output=self._is_output_armed())
@@ -685,6 +678,7 @@ class MainWindow:
     def _run_loopback(self) -> None:
         try:
             self._sync_output_gate()
+            self._instrument_service.set_engineering_override(bool(self.ao_override_var.get()))
             ao_channel = self._parse_int(self.ao_channel_var, "AO channel")
             ai_channel = self._parse_int(self.ai_channel_var, "AI channel")
             target_voltage = self._parse_float(self.target_voltage_var, "Target voltage")
@@ -707,208 +701,243 @@ class MainWindow:
         except RuntimeError as exc:
             messagebox.showerror("Loopback", str(exc))
 
-    def _apply_legacy_params(self) -> None:
-        with self._legacy_worker_lock:
-            self._legacy_cal_hv = max(self._parse_float(self.cal_hv_var, "Calibrate HV"), 1e-9)
-            self._legacy_period_min = max(self._parse_int(self.period_var, "Period Length") / 60.0, 1e-6)
-            self._legacy_q_period_s = max(self._parse_int(self.q_period_var, "Quiet Period"), 1)
-            self._legacy_q_thresh = self._parse_float(self.q_thresh_var, "Quiet Threshold")
-            self._legacy_up_thresh = self._parse_float(self.up_thresh_var, "Upper Threshold")
-            self._legacy_pulse_width_ms = self._parse_float(self.low_thresh_var, "Pulse Width")
-            self._legacy_volt_incr_lv = self._parse_float(self.volt_incr_var, "Voltage Increment") / self._legacy_cal_hv
-            self._legacy_rate_incr_lv = self._parse_float(self.rate_incr_var, "Increase Rate") / self._legacy_cal_hv
-            self._legacy_end_v_lv = max(self._parse_float(self.end_voltage_var, "End Voltage") / self._legacy_cal_hv, 0.0)
-        active_chans = self._parse_int(self.active_channels_var, "Active channels")
-        if active_chans not in (8, 24):
-            raise RuntimeError("Active channels must be 8 or 24")
-        monitor_ch = self._parse_int(self.monitor_channel_var, "Monitor channel")
-        ao_ch = self._parse_int(self.ao_channel_var, "AO channel")
-        with self._legacy_worker_lock:
-            self._legacy_active_chans = active_chans
-            self._legacy_monitor_ch = monitor_ch
-            self._legacy_ao_channel = ao_ch
-            start_v_lv = self._parse_float(self.start_voltage_var, "Starting Voltage") / self._legacy_cal_hv
-            self._legacy_pres_v_lv = max(start_v_lv, 0.0)
-            self._legacy_dest_v_lv = self._legacy_pres_v_lv
+    def _collect_run_params(self) -> RunParams:
+        active = self._parse_int(self.active_channels_var, "Active channels")
+        if active < 1 or active > DISPLAY_ROWS:
+            raise RuntimeError(f"Active channels must be between 1 and {DISPLAY_ROWS}")
+        monitor = self._parse_int(self.monitor_channel_var, "Monitor channel")
+        if monitor < 0:
+            raise RuntimeError("Monitor channel must be >= 0")
+        hold_minutes = self._parse_float(self.hold_minutes_var, "Hold (min)")
+        if hold_minutes < 0:
+            raise RuntimeError("Hold (min) must be >= 0")
+        cal_hv = self._parse_float(self.cal_hv_var, "Calibrate HV")
+        if cal_hv <= 0:
+            raise RuntimeError("Calibrate HV must be positive")
+        detector = "hysteresis_area" if self.pulse_detector_var.get() == "Hysteresis + Area" else "legacy"
+        return RunParams(
+            cal_hv=cal_hv,
+            period_s=self._parse_int(self.period_var, "Period Length"),
+            q_period_s=self._parse_int(self.q_period_var, "Quiet Period"),
+            q_thresh=self._parse_float(self.q_thresh_var, "Quiet Threshold"),
+            up_thresh=self._parse_float(self.up_thresh_var, "Upper Threshold"),
+            pulse_width_ms=self._parse_float(self.low_thresh_var, "Pulse Width"),
+            volt_incr=self._parse_float(self.volt_incr_var, "Voltage Increment"),
+            rate_incr=self._parse_float(self.rate_incr_var, "Increase Rate"),
+            start_voltage=self._parse_float(self.start_voltage_var, "Starting Voltage"),
+            end_voltage=self._parse_float(self.end_voltage_var, "End Voltage"),
+            active_stations=active,
+            monitor_channel=monitor,
+            ao_channel=self._parse_int(self.ao_channel_var, "AO channel"),
+            hold_s=hold_minutes * 60.0,
+            pulse_detector=detector,
+            output_armed=self._is_output_armed(),
+            engineering_override=bool(self.ao_override_var.get()),
+            part_number=self.part_number_var.get().strip(),
+            block_number=self.block_number_var.get().strip(),
+            quantity_tested=self.qty_var.get().strip(),
+            plate_id=self.plate_var.get().strip(),
+            id_strings=[var.get() for var in self._id_vars],
+        )
 
-    def _legacy_reset_runtime(self) -> None:
-        with self._legacy_worker_lock:
-            self._legacy_sample_count = 0
-            self._legacy_quiet_time = 0.0
-            self._legacy_last_quiet_t = monotonic()
-            self._legacy_last_quiet_state = True
-            self._legacy_high_counts = [0.0 for _ in range(self._legacy_num_chans)]
-            self._legacy_last_loop_quiet = True
-            self._legacy_monitor_lv = 0.0
-            self._legacy_completed = False
-            for idx in range(self._legacy_num_chans):
-                self._counts[idx] = 0
-                self._counts_per_min[idx] = 0.0
-        self._refresh_table()
+    def _push_identity(self) -> None:
+        self._run.set_identity(
+            id_strings=[var.get() for var in self._id_vars],
+            plate_id=self.plate_var.get().strip(),
+            part_number=self.part_number_var.get().strip(),
+            block_number=self.block_number_var.get().strip(),
+            quantity_tested=self.qty_var.get().strip(),
+        )
 
-    def _legacy_apply_stop_state(self) -> None:
-        with self._legacy_worker_lock:
-            self._legacy_quiet_time = 0.0
-            self._legacy_last_quiet_state = True
-            self._legacy_last_quiet_t = monotonic()
-            self._legacy_pres_v_lv = 0.0
-            self._legacy_dest_v_lv = 0.0
-            self._legacy_last_loop_quiet = True
-            self._legacy_monitor_lv = 0.0
-        self._update_engineering_status()
-
-    def _legacy_poll(self) -> None:
+    def _record_for_save(self) -> RunRecord:
+        if self._run.phase in (Phase.RUNNING, Phase.HOLDING):
+            self._push_identity()
+            record = self._run.capture()
+        elif self._run.frozen_record is not None and self._run.phase in (Phase.COMPLETE, Phase.STOPPED, Phase.ERROR):
+            self._push_identity()
+            record = self._run.capture()
+        else:
+            self._run.configure(self._collect_run_params())
+            record = self._run.capture()
+        record = record.with_identity(
+            id_strings=[var.get() for var in self._id_vars],
+            plate_id=self.plate_var.get().strip(),
+            part_number=self.part_number_var.get().strip(),
+            block_number=self.block_number_var.get().strip(),
+            quantity_tested=self.qty_var.get().strip(),
+        )
         if not self._running:
-            return
+            widget_end = self._parse_float(self.end_voltage_var, "End Voltage")
+            if widget_end != 0:
+                record = replace(record, end_voltage=widget_end)
+        return record
 
-        with self._legacy_worker_lock:
-            monitor_hv = self._legacy_monitor_lv * self._legacy_cal_hv
-            completed = self._legacy_completed
-        self.present_voltage_var.set(f"{monitor_hv:.1f}")
+    def _autosave(self) -> None:
+        try:
+            self._push_identity()
+            record = self._run.capture().with_identity(
+                id_strings=[var.get() for var in self._id_vars],
+                plate_id=self.plate_var.get().strip(),
+                part_number=self.part_number_var.get().strip(),
+                block_number=self.block_number_var.get().strip(),
+                quantity_tested=self.qty_var.get().strip(),
+            )
+            directory = Path(RESULTS_DIRNAME)
+            path = directory / record.suggested_filename()
+            if path.exists():
+                stamp = datetime.now().strftime("%H%M%S")
+                path = directory / record.suggested_filename().replace(".dat", f"-{stamp}.dat")
+            record.write(path)
+            self._append_log(f"Saved {path}")
+        except (OSError, RuntimeError) as exc:
+            self._append_log(f"Auto-save failed: {exc}")
 
-        self._refresh_table()
-        self._update_engineering_status()
+    def _clear_voltage_display(self) -> None:
+        self.start_voltage_var.set("0")
+        self.end_voltage_var.set("0")
+        self.present_voltage_var.set("0")
+        self.start_time_var.set("00:00:00")
+        self.present_time_var.set("00:00:00")
+        self.elapsed_time_var.set("00:00:00")
 
-        if completed:
-            self._on_stop()
-            messagebox.showinfo("Legacy Run", "Process Complete")
-            return
-
-        self.root.after(100, self._legacy_poll)
-
-    def _legacy_write_output(self, volts: float) -> None:
-        if not self._connected or not self._is_output_armed():
+    def _disconnect_if_needed(self) -> None:
+        if not self._connected:
             return
         try:
-            self._instrument_service.write_analog(
-                ao_channel=self._legacy_ao_channel,
-                volts=volts,
-                arm_output=True,
-            )
-        except RuntimeError:
-            pass
+            msg = self._instrument_service.disconnect()
+            self._append_log(msg)
+        except RuntimeError as exc:
+            self._append_log(f"Disconnect warning: {exc}")
+        self._connected = False
 
-    def _start_legacy_worker(self) -> None:
-        self._legacy_worker_stop.clear()
-        self._legacy_worker_thread = threading.Thread(target=self._legacy_worker_loop, daemon=True)
-        self._legacy_worker_thread.start()
+    def _sync_from_run(self) -> None:
+        snapshot = self._run.view()
+        self._counts = list(snapshot.counts)
+        self._counts_per_min = list(snapshot.counts_per_min)
+        self.present_voltage_var.set(f"{snapshot.present_voltage_hv:.1f}")
+        if snapshot.phase == Phase.HOLDING:
+            self._ready_bar.configure(text=f"Hold remaining: {format_hms(snapshot.hold_remaining_s)}")
+        elif snapshot.phase == Phase.RUNNING:
+            self._ready_bar.configure(text="Running")
+        self._refresh_table()
+        self._update_engineering_status(snapshot)
 
-    def _stop_legacy_worker(self) -> None:
-        self._legacy_worker_stop.set()
-        if self._legacy_worker_thread is not None:
-            self._legacy_worker_thread.join(timeout=1.0)
-        self._legacy_worker_thread = None
-
-    def _legacy_worker_loop(self) -> None:
-        while not self._legacy_worker_stop.is_set() and self._running:
-            loop_quiet = True
-
-            with self._legacy_worker_lock:
-                sample_rate = max(self._legacy_sample_rate, 1.0)
-                self._legacy_pulse_width_counts = max((self._legacy_pulse_width_ms / 1000.0) * (sample_rate / 60.0), 0.0)
-                active_chans = self._legacy_active_chans
-                monitor_ch = self._legacy_monitor_ch
-
-            if self._connected:
-                for idx in range(active_chans):
-                    try:
-                        sample = float(self._instrument_service.read_analog(idx))
-                    except RuntimeError:
-                        sample = 0.0
-
-                    with self._legacy_worker_lock:
-                        self._legacy_sample_count += 1
-                        decay = max((self._legacy_period_min - 1.0 / sample_rate) / self._legacy_period_min, 0.0)
-                        self._counts_per_min[idx] = decay * self._counts_per_min[idx]
-
-                        if self._counts_per_min[idx] >= self._legacy_q_thresh:
-                            loop_quiet = False
-
-                        if sample >= self._legacy_up_thresh:
-                            self._legacy_high_counts[idx] += 1.0
-
-                        if sample < self._legacy_up_thresh and self._legacy_high_counts[idx] > self._legacy_pulse_width_counts:
-                            self._counts[idx] += 1
-                            self._counts_per_min[idx] += 1.0 / self._legacy_period_min
-
-                        if sample < self._legacy_up_thresh:
-                            self._legacy_high_counts[idx] = 0.0
-
-                try:
-                    monitor = float(self._instrument_service.read_analog(monitor_ch))
-                    with self._legacy_worker_lock:
-                        self._legacy_monitor_lv = monitor
-                except RuntimeError:
-                    pass
-
-            with self._legacy_worker_lock:
-                if self._legacy_dest_v_lv > self._legacy_pres_v_lv:
-                    if loop_quiet:
-                        step = (self._legacy_rate_incr_lv / sample_rate) * 60.0
-                        next_v = self._legacy_pres_v_lv + max(step, 0.0)
-                        if self._legacy_end_v_lv > 0:
-                            self._legacy_pres_v_lv = min(next_v, self._legacy_end_v_lv)
-                        else:
-                            self._legacy_pres_v_lv = max(next_v, 0.0)
-                        if self._legacy_pres_v_lv > self._legacy_dest_v_lv:
-                            self._legacy_dest_v_lv = self._legacy_pres_v_lv
-                        output_v = self._legacy_pres_v_lv
-                    else:
-                        output_v = None
-                elif self._legacy_quiet_period_reached(loop_quiet):
-                    if self._legacy_end_v_lv > 0:
-                        self._legacy_dest_v_lv = min(self._legacy_dest_v_lv + self._legacy_volt_incr_lv, self._legacy_end_v_lv)
-                    else:
-                        self._legacy_dest_v_lv = max(self._legacy_dest_v_lv + self._legacy_volt_incr_lv, 0.0)
-                    output_v = None
-                else:
-                    output_v = None
-
-                self._legacy_last_loop_quiet = loop_quiet
-                completed = self._legacy_end_v_lv > 0 and self._legacy_pres_v_lv >= self._legacy_end_v_lv
-                if completed:
-                    self._legacy_completed = True
-
-            if output_v is not None:
-                self._legacy_write_output(output_v)
-
-            if completed:
-                break
-
-            # Keep continuous sampling without a fixed 100 ms poll gap.
-            time.sleep(0.001)
-
-    def _legacy_quiet_period_reached(self, quiet: bool) -> bool:
-        now = monotonic()
-        if self._legacy_last_quiet_state:
-            self._legacy_last_quiet_t = now
-
-        if quiet:
-            self._legacy_quiet_time += max(now - self._legacy_last_quiet_t, 0.0)
-        else:
-            self._legacy_quiet_time = 0.0
-
-        self._legacy_last_quiet_t = now
-
-        if self._legacy_quiet_time >= self._legacy_q_period_s:
-            self._legacy_quiet_time = 0.0
-            self._legacy_last_quiet_state = True
-            return True
-
-        self._legacy_last_quiet_state = False
-        return False
-
-    def _update_engineering_status(self) -> None:
-        mode = "RUN" if self._running else "IDLE"
-        quiet = "YES" if self._legacy_last_loop_quiet else "NO"
+    def _update_engineering_status(self, snapshot: RunView | None = None) -> None:
+        if snapshot is None:
+            snapshot = self._run.view()
+        mode = "RUN" if snapshot.phase in (Phase.RUNNING, Phase.HOLDING) else snapshot.phase.value.upper()
+        quiet = "YES" if snapshot.quiet_now else "NO"
+        hold = format_hms(snapshot.hold_remaining_s) if snapshot.phase == Phase.HOLDING else "--:--:--"
         status = (
-            f"Mode: {mode}  Active: {self._legacy_active_chans}  Mon: {self._legacy_monitor_ch}\n"
-            f"Sample/min: {self._legacy_sample_rate:.1f}  Quiet now: {quiet}\n"
-            f"Quiet t: {self._legacy_quiet_time:.1f}/{self._legacy_q_period_s}s\n"
-            f"Dest(V): {self._legacy_dest_v_lv * self._legacy_cal_hv:.0f}  "
-            f"Pres(V): {self._legacy_pres_v_lv * self._legacy_cal_hv:.0f}"
+            f"Mode: {mode}  Active: {snapshot.stations_scanned}  Mon: {snapshot.monitor_channel}\n"
+            f"Sample/min: {snapshot.sample_rate:.1f}  Quiet now: {quiet}\n"
+            f"Quiet t: {snapshot.quiet_time_s:.1f}/{snapshot.q_period_s}s  Hold: {hold}\n"
+            f"Dest(V): {snapshot.destination_hv:.0f}  Pres(V): {snapshot.setpoint_hv:.0f}"
         )
         self.engineering_status_var.set(status)
+
+    def _legacy_poll(self) -> None:
+        if self._shutting_down:
+            return
+        self._push_identity()
+        self._sync_from_run()
+        phase = self._run.phase
+        if phase == Phase.COMPLETE and not self._settled:
+            self._settle(complete=True)
+            return
+        if phase == Phase.ERROR and not self._settled:
+            self._settle(complete=False)
+            return
+        if self._running:
+            self.root.after(100, self._legacy_poll)
+
+    def _settle(self, *, complete: bool) -> None:
+        self._settled = True
+        self._running = False
+        self._stop_worker()
+        self._autosave()
+        self._clear_voltage_display()
+        self._disconnect_if_needed()
+        if complete:
+            self._ready_bar.configure(text="Cycle complete")
+            self._append_log("Cycle complete. Output set to 0 V.")
+            messagebox.showinfo("HV Tester", "Cycle complete")
+        else:
+            detail = self._run.last_error or "Run stopped because of an error."
+            self._ready_bar.configure(text="Run stopped on error. Output set to 0 V.")
+            self._append_log(detail)
+            messagebox.showerror("HV Tester", f"{detail}\nOutput set to 0 V.")
+
+    def _start_worker(self) -> None:
+        self._worker_thread = threading.Thread(target=self._worker_loop, name="hv-run", daemon=True)
+        self._worker_thread.start()
+
+    def _stop_worker(self) -> None:
+        thread = self._worker_thread
+        self._worker_thread = None
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(timeout=2.0)
+
+    def _worker_loop(self) -> None:
+        try:
+            while self._running and self._run.phase in (Phase.RUNNING, Phase.HOLDING):
+                try:
+                    self._run.step()
+                except Exception:
+                    break
+                if self._run.phase not in (Phase.RUNNING, Phase.HOLDING):
+                    break
+                time.sleep(0.001)
+        except Exception as exc:
+            self._run.fail_safe(exc)
+
+    def _startup_safe_zero(self) -> None:
+        if self._shutting_down or self._running or self._connected:
+            return
+        try:
+            self._connect_if_needed()
+            self._append_log("Startup output set to 0 V")
+        except Exception as exc:
+            self._append_log(f"Startup output zero skipped: {exc}")
+
+    def _install_shutdown_hooks(self) -> None:
+        self.root.protocol("WM_DELETE_WINDOW", self._on_close)
+        atexit.register(self._shutdown_outputs)
+        if threading.current_thread() is threading.main_thread():
+            for sig in (signal.SIGINT, signal.SIGTERM):
+                try:
+                    signal.signal(sig, self._on_os_signal)
+                except (ValueError, OSError):
+                    pass
+
+    def _on_os_signal(self, signum: int, _frame: object) -> None:
+        self._shutdown_outputs()
+        raise SystemExit(128 + int(signum))
+
+    def _shutdown_outputs(self) -> None:
+        if self._shutting_down:
+            return
+        self._shutting_down = True
+        self._running = False
+        try:
+            if self._run.phase in (Phase.RUNNING, Phase.HOLDING):
+                self._push_identity()
+                self._run.stop()
+        except Exception:
+            pass
+        try:
+            self._stop_worker()
+        except Exception:
+            pass
+        try:
+            self._run.shutdown()
+        except Exception:
+            pass
+        self._connected = False
+
+    def _on_close(self) -> None:
+        self._shutdown_outputs()
+        self.root.destroy()
 
     def show(self) -> None:
         self.root.mainloop()

@@ -25,3 +25,13 @@ dist/
 # OS
 Thumbs.db
 .DS_Store
+
+# Generated hardware benchmark/test reports
+reports/
+test_reports/
+
+# Local operator password file. The app creates a default if it is missing.
+incom.pwd
+
+# Automatic run results
+results/

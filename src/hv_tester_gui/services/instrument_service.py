@@ -6,7 +6,9 @@ from importlib import import_module
 from pathlib import Path
 from typing import Any
 
+from hv_tester_gui.constants import DEFAULT_AI_CHANNELS
 from hv_tester_gui.models.instrument import InstrumentConfig
+from hv_tester_gui.services.ao_limits import apply_ao_limits
 
 
 @dataclass
@@ -33,21 +35,36 @@ class InstrumentService:
         self._mcc_ao_range: Any = None
         self._mcc_ai_mode: str | None = None
         self._last_warning: str | None = None
+        self._ao_history: list[tuple[int, float]] = []
+        self._sim_ao_channels = 2
 
     def connect(self, config: InstrumentConfig) -> str:
         resource = (config.resource or "SIM::INSTR").strip()
         self._config = config
+        self._ao_history = []
 
-        if resource.upper().startswith("MCC::"):
-            return self._connect_mcc(resource)
-
-        self._mode = "sim"
-        self._connected_resource = resource
-        return f"Connected to {resource} (simulation mode)"
+        try:
+            if resource.upper().startswith("MCC::"):
+                message = self._connect_mcc(resource)
+            else:
+                self._mode = "sim"
+                self._connected_resource = resource
+                message = f"Connected to {resource} (simulation mode)"
+            # First analog action after the device is claimed: drive the outputs to 0 V.
+            self.zero_analog_outputs()
+        except Exception:
+            self._release_after_failed_connect()
+            raise
+        return message
 
     def disconnect(self) -> str:
         if not self._connected_resource:
             return "No active connection"
+
+        try:
+            self.zero_analog_outputs()
+        except (RuntimeError, OSError) as exc:
+            self._last_warning = f"Zero warning: {exc}"
 
         if self._mode == "mcc" and self._mcc_ul and self._config:
             try:
@@ -56,20 +73,43 @@ class InstrumentService:
                 self._last_warning = f"Release warning: {exc}"
 
         resource = self._connected_resource
-        self._mode = None
-        self._connected_resource = None
-        self._config = None
-        self._mcc_ul = None
-        self._mcc_device_info = None
-        self._mcc_ai_range = None
-        self._mcc_ao_range = None
-        self._mcc_ai_mode = None
+        self._clear_connection()
         return f"Disconnected from {resource}"
+
+    def release(self) -> None:
+        self.disconnect()
 
     def set_allow_analog_output(self, enabled: bool) -> None:
         self._ensure_connected()
         assert self._config is not None
         self._config.allow_analog_output = enabled
+
+    def set_engineering_override(self, enabled: bool) -> None:
+        self._ensure_connected()
+        assert self._config is not None
+        self._config.engineering_override = enabled
+
+    @property
+    def ao_history(self) -> list[tuple[int, float]]:
+        return list(self._ao_history)
+
+    @property
+    def ai_channel_count(self) -> int:
+        if self._mode == "mcc" and self._mcc_device_info is not None:
+            reported = 0
+            try:
+                ai_info = self._mcc_device_info.get_ai_info()
+                reported = int(getattr(ai_info, "num_chans", 0) or 0)
+            except Exception:
+                reported = 0
+            product = str(getattr(self._mcc_device_info, "product_name", "") or "")
+            # A USB-2627 has 16 single-ended inputs. Some driver reports
+            # show the 8 differential channels; AI8 is still a real pin.
+            if "2627" in product and 0 < reported < DEFAULT_AI_CHANNELS:
+                return DEFAULT_AI_CHANNELS
+            if reported > 0:
+                return reported
+        return DEFAULT_AI_CHANNELS
 
     def send_command(self, command: str) -> str:
         if not self._connected_resource:
@@ -114,25 +154,51 @@ class InstrumentService:
         ai_range = self._mcc_ai_range or ai_info.supported_ranges[0]
         return float(self._mcc_ul.v_in(self._config.board_num, ai_channel, ai_range))
 
-    def write_analog(self, ao_channel: int, volts: float, arm_output: bool = False) -> None:
+    def write_analog(
+        self,
+        ao_channel: int,
+        volts: float,
+        arm_output: bool = False,
+        *,
+        engineering_override: bool | None = None,
+    ) -> None:
         self._ensure_connected()
+        assert self._config is not None
+        if self._mode != "sim":
+            self._ensure_output_armed(arm_output)
+
+        override = self._config.engineering_override if engineering_override is None else engineering_override
+        limited = apply_ao_limits(volts, engineering_override=override)
+
         if self._mode == "sim":
+            self._record_ao(ao_channel, limited)
             return
 
-        self._ensure_output_armed(arm_output)
-
         assert self._mcc_ul is not None
-        assert self._config is not None
-        ao_info = self._mcc_device_info.get_ao_info()
-        if not ao_info.supported_ranges:
-            raise RuntimeError("No supported AO ranges reported by board")
-        ao_range = self._mcc_ao_range or ao_info.supported_ranges[0]
-        num_ao_chans = int(getattr(ao_info, "num_chans", 0) or 0)
+        ao_range, num_ao_chans = self._ao_range_and_count()
         for channel in range(num_ao_chans):
             if channel == ao_channel:
                 continue
             self._mcc_ul.v_out(self._config.board_num, channel, ao_range, 0.0)
-        self._mcc_ul.v_out(self._config.board_num, ao_channel, ao_range, volts)
+        self._mcc_ul.v_out(self._config.board_num, ao_channel, ao_range, limited)
+
+    def zero_analog_outputs(self) -> None:
+        """Drive every analog output to 0 V before any other command and before release.
+
+        Zeroing is the safe direction, so it does not require the arm phrase.
+        """
+
+        self._ensure_connected()
+        assert self._config is not None
+        if self._mode == "sim":
+            for channel in range(self._sim_ao_channels):
+                self._record_ao(channel, 0.0)
+            return
+
+        assert self._mcc_ul is not None
+        ao_range, num_ao_chans = self._ao_range_and_count()
+        for channel in range(num_ao_chans):
+            self._mcc_ul.v_out(self._config.board_num, channel, ao_range, 0.0)
 
     def loopback_test(
         self,
@@ -216,6 +282,38 @@ class InstrumentService:
     def _ensure_connected(self) -> None:
         if not self._connected_resource or not self._config:
             raise RuntimeError("Instrument not connected")
+
+    def _record_ao(self, channel: int, volts: float) -> None:
+        self._ao_history.append((int(channel), float(volts)))
+
+    def _ao_range_and_count(self) -> tuple[Any, int]:
+        assert self._mcc_device_info is not None
+        ao_info = self._mcc_device_info.get_ao_info()
+        if not ao_info.supported_ranges:
+            raise RuntimeError("No supported AO ranges reported by board")
+        ao_range = self._mcc_ao_range or ao_info.supported_ranges[0]
+        num_ao_chans = int(getattr(ao_info, "num_chans", 0) or 0)
+        if num_ao_chans <= 0:
+            num_ao_chans = 1
+        return ao_range, num_ao_chans
+
+    def _clear_connection(self) -> None:
+        self._mode = None
+        self._connected_resource = None
+        self._config = None
+        self._mcc_ul = None
+        self._mcc_device_info = None
+        self._mcc_ai_range = None
+        self._mcc_ao_range = None
+        self._mcc_ai_mode = None
+
+    def _release_after_failed_connect(self) -> None:
+        if self._mode == "mcc" and self._mcc_ul and self._config is not None:
+            try:
+                self._mcc_ul.release_daq_device(self._config.board_num)
+            except (RuntimeError, OSError):
+                pass
+        self._clear_connection()
 
     def _ensure_output_armed(self, arm_output: bool) -> None:
         assert self._config is not None
