@@ -11,6 +11,7 @@ Every hardware statement is tagged by evidence class:
 | Tag | Meaning |
 |---|---|
 | **Verified, Dec 23, 2026 photo inspection** | Read from a site-visit photograph of a nameplate, marking, label, or visible connection. |
+| **Confirmed by legacy SME, Dec 23, 2026** | Operating process confirmed with the legacy subject-matter expert on that date. |
 | **Published reference** | Taken from a manufacturer datasheet or a later series manual. Useful context. Not a measurement on this unit. |
 | **Software default** | A value the current application uses. Independent of whether the plant wiring has been traced. |
 | **Remaining field check** | Continuity, calibration, or a connection that the photographs do not establish. |
@@ -22,6 +23,8 @@ Do not treat a candidate divider calculation as a confirmed schematic. The photo
 | File | Contents |
 |---|---|
 | [system-overview.md](system-overview.md) | Plant layout, software channel map, and how the cabinet, tank, and supply relate. |
+| [operating-process.md](operating-process.md) | SME-confirmed dual-role curing and count-monitor process, global ramp pause, and pass criterion. |
+| [controller-audit.md](controller-audit.md) | Python auto-ramp controller compared with the SME process. Runtime code is unchanged. |
 | [bertan-835-50p-fl.md](bertan-835-50p-fl.md) | Bertan `835-50P-FL` nameplate, chassis DB-25 pinout, and the custom I/O adapter. |
 | [interface-cabinet.md](interface-cabinet.md) | Yellow G10 shelves, station blocks, HV resistor chains, PC interface, and the Shelf 1 auxiliary block. |
 | [tank-and-safety.md](tank-and-safety.md) | Tank bulkhead cables, lid interlock, LM311 indicator board, and Fluorinert FC-40. |

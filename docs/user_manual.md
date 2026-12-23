@@ -74,6 +74,7 @@ The default is `Legacy`. Select `Hysteresis + Area` before pressing `Start`.
 - Calibrate HV defaults to **8333**. Present Voltage = monitor volts x Calibrate HV. The analog setpoint = commanded HV / Calibrate HV. Plant hardware, including the Bertan supply and the cabinet `Vo` / `Vi` pair, is described in [system/README.md](system/README.md). Matching that software scale to the as-built monitor remains a field check.
 - Active stations default to **8** (AI0-AI7). The HV monitor defaults to **AI8**. Both are set in Engineering mode. The counts table still has 24 rows. Channels that are not on the board are not read.
 - Hold (min) defaults to **15**. In auto mode the run stays at the ending voltage, the status bar counts down, then the output returns to 0 V and a Cycle complete dialog is shown.
+- The SME-confirmed tank process, and the comparison with this controller’s quiet-threshold ramp, are in [system/operating-process.md](system/operating-process.md) and [system/controller-audit.md](system/controller-audit.md).
 
 ## Output Safety
 The analog output is written to 0 V when the app starts, before a run setpoint, on Stop, when a run completes, when a run errors, and when the window closes, before the DAQ is released. A commanded output above 3.0 V (about 25 kV at 8333) is refused unless Engineering mode has `AO limit override` checked. The hardware range is 0 V to 10 V.

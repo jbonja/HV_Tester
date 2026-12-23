@@ -28,6 +28,8 @@ Photograph `04_hv_resistor_cgh5_499m_corona_ball.jpg` shows a blue axial resisto
 
 The same blue CGH-5 bodies appear throughout the shelf chains. Photograph 07 shows four blue resistors on each of the two station chains on that shelf. The lower left of photograph 04 also shows a station-block resistor marked `RN65D 2322F`.
 
+**Confirmed by legacy SME, Dec 23, 2026.** These per-station `CGH-5 499M 1%` chains are the ballast paths that let the shared Bertan supply pass controlled current through each DUT during curing and conditioning. The photographs show the chains and the shared shelf feed. Continuity still has to confirm the exact series path and tank-lead tap.
+
 **Published reference** for IRC/TT Electronics CGH-5: 5 W at 70 °C, 20 kV continuous working voltage, resistance range 300 kΩ to 2000 MΩ. Those ratings are datasheet values, not measurements on these parts. The marked 499 MΩ ±1% value is inside that published range.
 
 If four 499 MΩ resistors were placed in series across 50 kV, each resistor would see 12.5 kV and about 0.31 W. That arithmetic is a rating check only. Continuity has not confirmed that each chain is four resistors in series from the HV feed to the station block, or where the tank lead taps the chain.

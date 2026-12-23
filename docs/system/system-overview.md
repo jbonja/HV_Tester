@@ -26,6 +26,10 @@ The cabinet rear panel uses two coaxial boots labeled **`Vi`** (upper) and **`Vo
 
 The Bertan chassis prints **Vout MONITOR**, **Iout MONITOR**, **Vout PRGM INPUT**, and **Iout PRGM INPUT**. Whether `Vo` is the Bertan voltage monitor, a cabinet divider, or another node is a remaining field check.
 
+## Operating process
+
+**Confirmed by legacy SME, Dec 23, 2026.** The tank run has two roles at once: curing or conditioning each DUT with controlled current, and discharge/breakdown monitoring (“counts”) on every station. If any one DUT registers counts, the high-voltage ramp pauses for all DUTs at the current voltage until those counts disappear, then ramping resumes toward the maximum voltage. The run passes when it reaches that maximum and completes the hold cleanly. Details are in [operating-process.md](operating-process.md). The Python controller comparison is in [controller-audit.md](controller-audit.md).
+
 ## Software scaling
 
 The application uses Calibrate HV **8333** volts of high voltage per volt of analog I/O:
