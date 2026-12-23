@@ -73,7 +73,8 @@ The default is `Legacy`. Select `Hysteresis + Area` before pressing `Start`.
 ## Defaults
 - Calibrate HV defaults to **8333**. Present Voltage = monitor volts x Calibrate HV. The analog setpoint = commanded HV / Calibrate HV.
 - Active stations default to **8** (AI0-AI7). The HV monitor defaults to **AI8**. Both are set in Engineering mode. The counts table still has 24 rows. Channels that are not on the board are not read.
-- Hold (min) defaults to **15**. In auto mode the run stays at the ending voltage, the status bar counts down, then the output returns to 0 V and a Cycle complete dialog is shown.
+- Hold (min) defaults to **15**. In auto mode the run stays at the ending voltage, the status bar counts down, then the output returns to 0 V and a Cycle complete dialog shows PASS or FAIL.
+- Any count on any active station pauses the ramp for every station and holds the present voltage. The pause clears only after 10 consecutive seconds of zero new counts on every active station. A count during the 15-minute hold freezes the countdown; after the same 10-second clear, the countdown resumes from the frozen time. A hold-period count does not fail the run and does not reset the hold to zero. The run evaluates as PASS only when it reaches the ending voltage and the full hold completes.
 
 ## Output Safety
 The analog output is written to 0 V when the app starts, before a run setpoint, on Stop, when a run completes, when a run errors, and when the window closes, before the DAQ is released. A commanded output above 3.0 V (about 25 kV at 8333) is refused unless Engineering mode has `AO limit override` checked. The hardware range is 0 V to 10 V.

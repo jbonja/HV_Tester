@@ -1,8 +1,11 @@
 """Run control for the voltage-curing ramp, separated from the Tk widgets.
 
-The loop matches the legacy quiet/ramp/count behavior, then holds at the
-ending voltage. Analog output is written to 0 V on stop, on completion,
-on any error, and on close, before the device is released.
+Any new count on an active station sets a global paused flag and holds the
+present voltage. The flag clears only after 10 consecutive seconds of zero
+new counts across every active station. The final hold countdown freezes
+while paused and resumes from the frozen elapsed time. A completed run is
+evaluated as PASS or FAIL. Analog output is written to 0 V on stop, on
+completion, on any error, and on close, before the device is released.
 """
 
 from __future__ import annotations
@@ -19,6 +22,7 @@ from hv_tester_gui.constants import (
     DEFAULT_HOLD_S,
     DEFAULT_MONITOR_CHANNEL,
     DISPLAY_ROWS,
+    PAUSE_CLEAR_S,
 )
 from hv_tester_gui.services.ao_limits import apply_ao_limits
 from hv_tester_gui.services.clocks import Clock, SystemClock
@@ -100,6 +104,9 @@ class RunView:
     monitor_channel: int
     stations_scanned: int
     last_error: str | None
+    paused: bool
+    pause_clear_s: float
+    result: str | None
 
 
 def format_hms(seconds: float) -> str:
@@ -120,12 +127,11 @@ class RunController:
         self.last_error: str | None = None
         self.counts = [0] * DISPLAY_ROWS
         self.counts_per_min = [0.0] * DISPLAY_ROWS
+        self.paused = False
+        self.result: str | None = None
         self._sample_count = 0
         self._sample_rate = 60.0
-        self._quiet_time = 0.0
-        self._last_quiet_t = 0.0
-        self._last_quiet_state = True
-        self._last_loop_quiet = True
+        self._zero_count_since = 0.0
         self._high_counts = [0.0] * DISPLAY_ROWS
         self._pulse_armed = [False] * DISPLAY_ROWS
         self._pulse_area = [0.0] * DISPLAY_ROWS
@@ -142,7 +148,8 @@ class RunController:
         self._period_min = 10.0
         self._q_period_s = 10
         self._monitor_lv = 0.0
-        self._hold_started: float | None = None
+        self._hold_elapsed_s = 0.0
+        self._hold_running_since: float | None = None
         self._stop_flag = False
         self._shut_down = False
         self.stations_scanned = 0
@@ -198,7 +205,7 @@ class RunController:
                 self._dest_v_lv = self._pres_v_lv
                 if self._end_v_lv > 0.0 and self._pres_v_lv >= self._end_v_lv:
                     self.phase = Phase.HOLDING
-                    self._hold_started = self._clock.monotonic()
+                    self._begin_hold_unlocked()
                 else:
                     self.phase = Phase.RUNNING
             except Exception as exc:
@@ -219,6 +226,8 @@ class RunController:
         """Freeze the real ending voltage and counts, then return the output to 0 V."""
 
         with self._lock:
+            if self.phase != Phase.COMPLETE:
+                self.result = "FAIL"
             if self.frozen_record is None:
                 self._freeze_unlocked()
             self._zero_unlocked()
@@ -238,6 +247,7 @@ class RunController:
             if self._shut_down:
                 return
             if self.phase in (Phase.RUNNING, Phase.HOLDING) and self.frozen_record is None:
+                self.result = "FAIL"
                 self._freeze_unlocked()
             try:
                 self._zero_unlocked()
@@ -266,6 +276,7 @@ class RunController:
 
     def view(self) -> RunView:
         with self._lock:
+            zero_count_s = self._zero_count_elapsed_unlocked()
             return RunView(
                 phase=self.phase,
                 counts=tuple(self.counts),
@@ -275,13 +286,16 @@ class RunController:
                 destination_hv=self._dest_v_lv * self.params.cal_hv,
                 hold_remaining_s=self._hold_remaining_unlocked(),
                 sample_rate=self._sample_rate,
-                quiet_now=self._last_loop_quiet,
-                quiet_time_s=self._quiet_time,
-                q_period_s=self._q_period_s,
+                quiet_now=not self.paused,
+                quiet_time_s=zero_count_s,
+                q_period_s=int(PAUSE_CLEAR_S),
                 active_stations=self.params.active_stations,
                 monitor_channel=self.params.monitor_channel,
                 stations_scanned=self.stations_scanned,
                 last_error=self.last_error,
+                paused=self.paused,
+                pause_clear_s=PAUSE_CLEAR_S,
+                result=self.result,
             )
 
     @property
@@ -304,6 +318,8 @@ class RunController:
     def _fail_unlocked(self, exc: BaseException | None) -> None:
         if exc is not None:
             self.last_error = str(exc) or exc.__class__.__name__
+        if self.phase != Phase.COMPLETE:
+            self.result = "FAIL"
         if self.frozen_record is None:
             try:
                 self._freeze_unlocked()
@@ -368,26 +384,68 @@ class RunController:
         self._init_detector_unlocked()
         self.counts = [0] * DISPLAY_ROWS
         self.counts_per_min = [0.0] * DISPLAY_ROWS
+        self.paused = False
+        self.result = None
         self._sample_count = 0
         self._sample_rate = 60.0
-        self._quiet_time = 0.0
-        self._last_quiet_t = self._clock.monotonic()
-        self._last_quiet_state = True
-        self._last_loop_quiet = True
+        self._zero_count_since = self._clock.monotonic()
         self._monitor_lv = 0.0
-        self._hold_started = None
+        self._hold_elapsed_s = 0.0
+        self._hold_running_since = None
         self.stations_scanned = 0
 
+    def _begin_hold_unlocked(self) -> None:
+        self._hold_elapsed_s = 0.0
+        if self.paused:
+            self._hold_running_since = None
+        else:
+            self._hold_running_since = self._clock.monotonic()
+
+    def _freeze_hold_clock_unlocked(self, now: float) -> None:
+        if self._hold_running_since is None:
+            return
+        self._hold_elapsed_s += max(0.0, now - self._hold_running_since)
+        self._hold_running_since = None
+
+    def _resume_hold_clock_unlocked(self, now: float) -> None:
+        if self.phase == Phase.HOLDING and self._hold_running_since is None:
+            self._hold_running_since = now
+
+    def _zero_count_elapsed_unlocked(self) -> float:
+        return max(0.0, self._clock.monotonic() - self._zero_count_since)
+
     def _hold_remaining_unlocked(self) -> float:
-        if self.phase != Phase.HOLDING or self._hold_started is None:
+        if self.phase != Phase.HOLDING:
             return 0.0
-        elapsed = max(0.0, self._clock.monotonic() - self._hold_started)
-        return max(0.0, self.params.hold_s - elapsed)
+        return max(0.0, self.params.hold_s - self._hold_elapsed_unlocked())
 
     def _hold_elapsed_unlocked(self) -> float:
-        if self._hold_started is None:
-            return 0.0
-        return max(0.0, self._clock.monotonic() - self._hold_started)
+        elapsed = self._hold_elapsed_s
+        if (
+            self.phase == Phase.HOLDING
+            and not self.paused
+            and self._hold_running_since is not None
+        ):
+            elapsed += max(0.0, self._clock.monotonic() - self._hold_running_since)
+        return elapsed
+
+    def _pause_unlocked(self) -> None:
+        now = self._clock.monotonic()
+        if self.phase == Phase.HOLDING:
+            self._freeze_hold_clock_unlocked(now)
+        self.paused = True
+        self._zero_count_since = now
+
+    def _clear_pause_if_due_unlocked(self) -> bool:
+        """Return True when the hard 10 s zero-count timer has elapsed."""
+
+        now = self._clock.monotonic()
+        if (now - self._zero_count_since) < PAUSE_CLEAR_S:
+            return False
+        if self.paused:
+            self.paused = False
+            self._resume_hold_clock_unlocked(now)
+        return True
 
     def _step_unlocked(self) -> None:
         sample_rate = max(self._sample_rate, 1.0)
@@ -396,38 +454,52 @@ class RunController:
         stations = self._stations_to_scan_unlocked()
         self.stations_scanned = stations
         monitor_channel = int(self.params.monitor_channel)
-        loop_quiet = True
+        counts_before = list(self.counts)
 
         for idx in range(stations):
             sample = float(self._daq.read_analog(idx))
             self._sample_count += 1
-            if self._observe_sample(idx, sample, sample_rate, pulse_width_counts):
-                loop_quiet = False
+            self._observe_sample(idx, sample, sample_rate, pulse_width_counts)
+
+        new_count = any(self.counts[idx] > counts_before[idx] for idx in range(stations))
+        if new_count:
+            self._pause_unlocked()
+            clear_due = False
+        else:
+            clear_due = self._clear_pause_if_due_unlocked()
 
         self._monitor_lv = float(self._daq.read_analog(monitor_channel))
 
         if self.phase == Phase.HOLDING:
             elapsed = self._hold_elapsed_unlocked()
-            if elapsed >= self.params.hold_s:
+            if not self.paused and elapsed >= self.params.hold_s:
                 self._finish_hold_unlocked(elapsed)
                 return
             output_v: float | None = self._pres_v_lv
         else:
-            output_v = self._advance_ramp_unlocked(loop_quiet, sample_rate)
+            output_v = self._advance_ramp_unlocked(clear_due, sample_rate)
             reached = self._end_v_lv > 0.0 and self._pres_v_lv >= self._end_v_lv
             if reached:
                 self.phase = Phase.HOLDING
-                self._hold_started = self._clock.monotonic()
+                self._begin_hold_unlocked()
                 output_v = self._pres_v_lv
                 if self.params.hold_s <= 0.0:
                     self._finish_hold_unlocked(0.0)
                     return
 
-        self._last_loop_quiet = loop_quiet
         if output_v is not None and self.params.output_armed:
             self._write_setpoint_unlocked(output_v)
 
+    def _evaluate_result_unlocked(self, hold_duration_s: float) -> str:
+        achieved_hv = self._pres_v_lv * self.params.cal_hv
+        reached_max = self.params.end_voltage > 0.0 and achieved_hv + 1e-6 >= self.params.end_voltage
+        hold_complete = hold_duration_s + 1e-9 >= self.params.hold_s
+        if reached_max and hold_complete and not self.paused:
+            return "PASS"
+        return "FAIL"
+
     def _finish_hold_unlocked(self, elapsed: float) -> None:
+        self.result = self._evaluate_result_unlocked(elapsed)
         self._freeze_unlocked(hold_duration_s=elapsed)
         self._zero_unlocked()
         self.phase = Phase.COMPLETE
@@ -439,12 +511,11 @@ class RunController:
         sample: float,
         sample_rate: float,
         pulse_width_counts: float,
-    ) -> bool:
-        """Update one station. Return True when it is at or above the quiet threshold."""
+    ) -> None:
+        """Update one station count and the displayed counts-per-minute rate."""
 
         decay = max((self._period_min - 1.0 / sample_rate) / self._period_min, 0.0)
         self.counts_per_min[idx] = decay * self.counts_per_min[idx]
-        noisy = self.counts_per_min[idx] >= self.params.q_thresh
 
         if sample >= self.params.up_thresh:
             self._high_counts[idx] += 1.0
@@ -462,8 +533,6 @@ class RunController:
 
         if self.params.pulse_detector == "hysteresis_area":
             self._observe_hysteresis(idx, sample)
-
-        return noisy
 
     def _observe_hysteresis(self, idx: int, sample: float) -> None:
         now = self._clock.monotonic()
@@ -489,40 +558,27 @@ class RunController:
             self._pulse_armed[idx] = False
             self._pulse_area[idx] = 0.0
 
-    def _advance_ramp_unlocked(self, loop_quiet: bool, sample_rate: float) -> float | None:
+    def _advance_ramp_unlocked(self, clear_due: bool, sample_rate: float) -> float | None:
+        if self.paused:
+            return None
+
         output_v: float | None = None
         if self._dest_v_lv > self._pres_v_lv:
-            if loop_quiet:
-                step = (self._rate_incr_lv / sample_rate) * 60.0
-                next_v = self._pres_v_lv + max(step, 0.0)
-                if self._end_v_lv > 0.0:
-                    self._pres_v_lv = min(next_v, self._end_v_lv)
-                else:
-                    self._pres_v_lv = max(next_v, 0.0)
-                self._dest_v_lv = max(self._dest_v_lv, self._pres_v_lv)
-                output_v = self._pres_v_lv
-        elif self._quiet_period_reached_unlocked(loop_quiet):
+            step = (self._rate_incr_lv / sample_rate) * 60.0
+            next_v = self._pres_v_lv + max(step, 0.0)
+            if self._end_v_lv > 0.0:
+                self._pres_v_lv = min(next_v, self._end_v_lv)
+            else:
+                self._pres_v_lv = max(next_v, 0.0)
+            self._dest_v_lv = max(self._dest_v_lv, self._pres_v_lv)
+            output_v = self._pres_v_lv
+        elif clear_due:
             if self._end_v_lv > 0.0:
                 self._dest_v_lv = min(self._dest_v_lv + self._volt_incr_lv, self._end_v_lv)
             else:
                 self._dest_v_lv = max(self._dest_v_lv + self._volt_incr_lv, 0.0)
+            self._zero_count_since = self._clock.monotonic()
         return output_v
-
-    def _quiet_period_reached_unlocked(self, quiet: bool) -> bool:
-        now = self._clock.monotonic()
-        if self._last_quiet_state:
-            self._last_quiet_t = now
-        if quiet:
-            self._quiet_time += max(now - self._last_quiet_t, 0.0)
-        else:
-            self._quiet_time = 0.0
-        self._last_quiet_t = now
-        if self._quiet_time >= self._q_period_s:
-            self._quiet_time = 0.0
-            self._last_quiet_state = True
-            return True
-        self._last_quiet_state = False
-        return False
 
     def _build_record_unlocked(self, hold_duration_s: float | None = None) -> RunRecord:
         if hold_duration_s is None:
@@ -549,6 +605,7 @@ class RunController:
             quantity_tested=self.params.quantity_tested,
             counts=[int(value) for value in counts],
             id_strings=ids,
+            result=self.result or "",
         )
 
     def _freeze_unlocked(self, hold_duration_s: float | None = None) -> RunRecord:

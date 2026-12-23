@@ -132,7 +132,7 @@ Production calibration is **8333** volts of high voltage per volt of analog I/O.
 
 The USB-2627 acquisition defaults are 8 stations on AI0-AI7 and the HV monitor on AI8. The counts table still shows 24 rows. Active station count is configurable; channels the board does not have are not scanned.
 
-Auto mode holds at the ending voltage for **15 minutes** (Hold (min) on the main screen) and shows a countdown on the status bar. When the hold finishes, the analog output is set to 0 V and a Cycle complete dialog is shown. The same zero is written on Stop, on a worker error, on startup before any other analog command, and on window close or process exit before the DAQ is released.
+Auto mode holds at the ending voltage for **15 minutes** (Hold (min) on the main screen) and shows a countdown on the status bar. Any count on an active station pauses the ramp and freezes that hold countdown until 10 consecutive seconds of zero new counts. When the hold finishes, the analog output is set to 0 V and a Cycle complete dialog shows PASS or FAIL. The same zero is written on Stop, on a worker error, on startup before any other analog command, and on window close or process exit before the DAQ is released.
 
 Commands above 3.0 V (about 25 kV at 8333) are refused unless Engineering mode has `AO limit override` checked. Output is still clamped to the DAQ range of 0 V to 10 V.
 
