@@ -15,6 +15,7 @@ Python-based instrument control GUI for Windows 11 deployment.
 - Legacy source is retained only as behavior reference during migration.
 - New runtime implementation targets MCC Universal Library on Windows.
 - See docs/legacy_reference.md for reference pointers.
+- Physical plant hardware from the December 23, 2026 cabinet inspection is documented in [docs/system/](docs/system/README.md). Those notes separate photo-verified markings from remaining continuity and calibration checks.
 
 ## GUI Strategy
 
@@ -41,6 +42,7 @@ Python-based instrument control GUI for Windows 11 deployment.
 - `src/hv_tester_gui/`: application package
 - `tests/`: test suite
 - `scripts/build.ps1`: Windows packaging helper
+- `docs/system/`: HV curing-tank and interface-cabinet hardware notes
 
 ## Packaging for Windows
 

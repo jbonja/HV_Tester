@@ -71,7 +71,7 @@ Open Engineering mode with `Ctrl+Shift+E`. The DAQ panel includes `Pulse detecto
 The default is `Legacy`. Select `Hysteresis + Area` before pressing `Start`.
 
 ## Defaults
-- Calibrate HV defaults to **8333**. Present Voltage = monitor volts x Calibrate HV. The analog setpoint = commanded HV / Calibrate HV.
+- Calibrate HV defaults to **8333**. Present Voltage = monitor volts x Calibrate HV. The analog setpoint = commanded HV / Calibrate HV. Plant hardware, including the Bertan supply and the cabinet `Vo` / `Vi` pair, is described in [system/README.md](system/README.md). Matching that software scale to the as-built monitor remains a field check.
 - Active stations default to **8** (AI0-AI7). The HV monitor defaults to **AI8**. Both are set in Engineering mode. The counts table still has 24 rows. Channels that are not on the board are not read.
 - Hold (min) defaults to **15**. In auto mode the run stays at the ending voltage, the status bar counts down, then the output returns to 0 V and a Cycle complete dialog is shown.
 
