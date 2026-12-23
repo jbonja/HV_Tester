@@ -120,7 +120,7 @@ Pass criteria: all safety gates remain enforced and the output is 0 V after Stop
 
 ### FT-09 De-Energized AO Bench Check
 
-Do this with the high-voltage supply disconnected. Put a scope or DMM on the analog-output terminal. No HV wiring is connected.
+Do this with the high-voltage supply disconnected. Put a scope or DMM on the analog-output terminal. No HV wiring is connected. Cabinet and tank hardware notes, including remaining `Vo` / `Vi` calibration checks, are in `docs/system/`.
 
 - Start `HVTester.exe` and confirm the AO terminal is 0 V before any run.
 - Confirm Calibrate HV is 8333, Hold (min) is 15, active stations are 8, and the monitor channel is AI8.
