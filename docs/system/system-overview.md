@@ -28,7 +28,7 @@ The Bertan chassis prints **Vout MONITOR**, **Iout MONITOR**, **Vout PRGM INPUT*
 
 ## Operating process
 
-**Confirmed by legacy SME, Dec 23, 2026.** The tank run has two roles at once: curing or conditioning each DUT with controlled current, and discharge/breakdown monitoring (“counts”) on every station. If any one DUT registers counts, the high-voltage ramp pauses for all DUTs at the current voltage until those counts disappear, then ramping resumes toward the maximum voltage. The run passes when it reaches that maximum and completes the hold cleanly. Details are in [operating-process.md](operating-process.md). The Python controller comparison is in [controller-audit.md](controller-audit.md).
+**Confirmed by legacy SME, Dec 23, 2026.** The tank run has two roles at once: curing or conditioning each DUT with controlled current, and discharge/breakdown monitoring (“counts”) on every station. If any one DUT registers counts, the high-voltage ramp pauses for all DUTs at the current voltage until those counts disappear, then ramping resumes toward the maximum voltage. The run passes when it reaches that maximum and completes the hold cleanly. The implemented software rules, including the 10-second zero-count resume timer and hold freeze, are in [operating-process.md](operating-process.md). The dated pre-fix controller comparison is in [controller-audit.md](controller-audit.md).
 
 ## Software scaling
 

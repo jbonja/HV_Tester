@@ -1,5 +1,7 @@
 # Python Controller Audit Against the SME Process
 
+**Pre-fix audit, Dec 23, 2026.** This note records the quiet-threshold controller as it stood before the implemented pause/hold/pass-fail change. Current behavior is in [operating-process.md](operating-process.md).
+
 This audit compares `src/hv_tester_gui/services/run_controller.py` with the process in [operating-process.md](operating-process.md). Runtime code was not changed.
 
 **Confirmed by legacy SME, Dec 23, 2026:** pause the ramp for every DUT when any one DUT registers counts, hold the present voltage until those counts disappear, then resume toward maximum voltage. The run passes if it reaches maximum voltage and completes the hold cleanly.

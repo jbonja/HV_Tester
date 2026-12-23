@@ -23,8 +23,8 @@ Do not treat a candidate divider calculation as a confirmed schematic. The photo
 | File | Contents |
 |---|---|
 | [system-overview.md](system-overview.md) | Plant layout, software channel map, and how the cabinet, tank, and supply relate. |
-| [operating-process.md](operating-process.md) | SME-confirmed dual-role curing and count-monitor process, global ramp pause, and pass criterion. |
-| [controller-audit.md](controller-audit.md) | Python auto-ramp controller compared with the SME process. Runtime code is unchanged. |
+| [operating-process.md](operating-process.md) | SME-confirmed dual-role curing and count-monitor process, plus the implemented pause, hold-freeze, and pass/fail rules. |
+| [controller-audit.md](controller-audit.md) | Dated pre-fix comparison of the quiet-threshold controller with the SME process. |
 | [bertan-835-50p-fl.md](bertan-835-50p-fl.md) | Bertan `835-50P-FL` nameplate, chassis DB-25 pinout, and the custom I/O adapter. |
 | [interface-cabinet.md](interface-cabinet.md) | Yellow G10 shelves, station blocks, HV resistor chains, PC interface, and the Shelf 1 auxiliary block. |
 | [tank-and-safety.md](tank-and-safety.md) | Tank bulkhead cables, lid interlock, LM311 indicator board, and Fluorinert FC-40. |

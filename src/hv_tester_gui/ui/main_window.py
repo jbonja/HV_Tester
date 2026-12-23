@@ -546,8 +546,11 @@ class MainWindow:
         self._stop_worker()
         self._clear_voltage_display()
         self._disconnect_if_needed()
-        self._ready_bar.configure(text="Ready")
-        self._append_log("Stopped. Output set to 0 V.")
+        result = "FAIL"
+        if self._run.frozen_record is not None and self._run.frozen_record.result:
+            result = self._run.frozen_record.result
+        self._ready_bar.configure(text=f"Stopped: {result}")
+        self._append_log(f"Stopped ({result}). Output set to 0 V.")
 
     def _on_clear_ids(self) -> None:
         self.plate_var.set("")
@@ -816,9 +819,19 @@ class MainWindow:
         self._counts_per_min = list(snapshot.counts_per_min)
         self.present_voltage_var.set(f"{snapshot.present_voltage_hv:.1f}")
         if snapshot.phase == Phase.HOLDING:
-            self._ready_bar.configure(text=f"Hold remaining: {format_hms(snapshot.hold_remaining_s)}")
+            remaining = format_hms(snapshot.hold_remaining_s)
+            if snapshot.paused:
+                self._ready_bar.configure(text=f"Paused, hold frozen: {remaining}")
+            else:
+                self._ready_bar.configure(text=f"Hold remaining: {remaining}")
         elif snapshot.phase == Phase.RUNNING:
-            self._ready_bar.configure(text="Running")
+            if snapshot.paused:
+                self._ready_bar.configure(text="Paused")
+            else:
+                self._ready_bar.configure(text="Running")
+        elif snapshot.phase == Phase.COMPLETE:
+            result = snapshot.result or "FAIL"
+            self._ready_bar.configure(text=f"Cycle complete: {result}")
         self._refresh_table()
         self._update_engineering_status(snapshot)
 
@@ -826,13 +839,14 @@ class MainWindow:
         if snapshot is None:
             snapshot = self._run.view()
         mode = "RUN" if snapshot.phase in (Phase.RUNNING, Phase.HOLDING) else snapshot.phase.value.upper()
-        quiet = "YES" if snapshot.quiet_now else "NO"
+        paused = "YES" if snapshot.paused else "NO"
         hold = format_hms(snapshot.hold_remaining_s) if snapshot.phase == Phase.HOLDING else "--:--:--"
+        result = snapshot.result or "--"
         status = (
             f"Mode: {mode}  Active: {snapshot.stations_scanned}  Mon: {snapshot.monitor_channel}\n"
-            f"Sample/min: {snapshot.sample_rate:.1f}  Quiet now: {quiet}\n"
-            f"Quiet t: {snapshot.quiet_time_s:.1f}/{snapshot.q_period_s}s  Hold: {hold}\n"
-            f"Dest(V): {snapshot.destination_hv:.0f}  Pres(V): {snapshot.setpoint_hv:.0f}"
+            f"Sample/min: {snapshot.sample_rate:.1f}  Paused: {paused}\n"
+            f"Clear t: {snapshot.quiet_time_s:.1f}/{snapshot.pause_clear_s:.0f}s  Hold: {hold}\n"
+            f"Dest(V): {snapshot.destination_hv:.0f}  Pres(V): {snapshot.setpoint_hv:.0f}  Result: {result}"
         )
         self.engineering_status_var.set(status)
 
@@ -859,9 +873,10 @@ class MainWindow:
         self._clear_voltage_display()
         self._disconnect_if_needed()
         if complete:
-            self._ready_bar.configure(text="Cycle complete")
-            self._append_log("Cycle complete. Output set to 0 V.")
-            messagebox.showinfo("HV Tester", "Cycle complete")
+            result = self._run.result or (self._run.frozen_record.result if self._run.frozen_record else "FAIL")
+            self._ready_bar.configure(text=f"Cycle complete: {result}")
+            self._append_log(f"Cycle complete: {result}. Output set to 0 V.")
+            messagebox.showinfo("HV Tester", f"Cycle complete: {result}")
         else:
             detail = self._run.last_error or "Run stopped because of an error."
             self._ready_bar.configure(text="Run stopped on error. Output set to 0 V.")

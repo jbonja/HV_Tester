@@ -38,6 +38,7 @@ class RunRecord:
     quantity_tested: str = ""
     counts: list[int] = field(default_factory=lambda: [0] * DISPLAY_ROWS)
     id_strings: list[str] = field(default_factory=lambda: [""] * DISPLAY_ROWS)
+    result: str = ""
 
     def suggested_filename(self, when: datetime | None = None) -> str:
         """Work-instruction name: PartNumber-BlockNumber-QuantityTested-Date."""
@@ -66,6 +67,7 @@ class RunRecord:
             f"m_achievedVoltage {self.achieved_voltage:.4f}",
             f"m_holdMinutes {self.hold_minutes:.4f}",
             f"m_holdDuration {self.hold_duration_s:.4f}",
+            f"m_result {self.result}",
             f"m_partNumber {self.part_number}",
             f"m_blockNumber {self.block_number}",
             f"m_quantityTested {self.quantity_tested}",
@@ -102,6 +104,7 @@ class RunRecord:
             cal_hv=self.cal_hv,
             hold_minutes=self.hold_minutes,
             hold_duration_s=self.hold_duration_s,
+            result=self.result,
             plate_id=self.plate_id if plate_id is None else plate_id,
             part_number=self.part_number if part_number is None else part_number,
             block_number=self.block_number if block_number is None else block_number,

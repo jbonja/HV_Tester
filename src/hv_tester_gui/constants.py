@@ -32,4 +32,8 @@ AO_SAFE_LIMIT_V = 3.0
 DEFAULT_HOLD_MINUTES = 15.0
 DEFAULT_HOLD_S = DEFAULT_HOLD_MINUTES * 60.0
 
+# Hard timer: paused clears only after this many consecutive seconds of
+# zero new counts across every active station.
+PAUSE_CLEAR_S = 10.0
+
 RESULTS_DIRNAME = "results"
